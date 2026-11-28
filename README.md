@@ -1,176 +1,243 @@
 # autonomy-gp
 
-A small self-driving car in a living city, built in Godot 4.7 (Forward+, Jolt physics).
-The ego car senses the world with a lidar, matches itself to the lane map, plans an
-A* route, decides what to do with a behaviour state machine and drives a real
-`VehicleBody3D` with pure-pursuit steering and a PID speed controller. Around it run
-50 NPC cars, 40 pedestrians (some of whom jaywalk), signalised junctions with
-pedestrian scrambles, a roundabout, road works and a highway loop.
+[![sim](https://github.com/tantaouibahaa/autonomy-gp/actions/workflows/sim.yml/badge.svg)](https://github.com/tantaouibahaa/autonomy-gp/actions/workflows/sim.yml)
 
-![autonomy-gp demo](docs/demo.gif)
+autonomy-gp is a modular self-driving stack in a simulated city, built in Godot 4.7 (Jolt
+physics), and tested the way AV stacks are tested: a scenario fuzzer looks for
+failures, the failures are shrunk into regression cases, and CI runs everything
+on every push.
 
-## Pipeline
-
-```mermaid
-flowchart LR
-    subgraph Perception
-        L1[Front lidar<br/>48 beams, 120°] --> P[Tracker<br/>objects + velocities]
-        L2[Surround lidar<br/>96 beams, 360°] --> P
-        S[Forward ShapeCast] --> P
-        C[Traffic-light camera<br/>range + FOV limited]
-    end
-    subgraph Localization
-        M[Map matching<br/>onto the lane graph]
-    end
-    subgraph Planning
-        R[A* route<br/>over lanes] --> B[Behaviour FSM<br/>+ speed planner]
-        B --> LC[Lane changes]
-    end
-    subgraph Control
-        PP[Pure pursuit<br/>steering]
-        PID[PID speed<br/>engine / brake]
-    end
-    P --> B
-    C --> B
-    M --> R
-    M --> B
-    B --> PP
-    B --> PID
-    PP --> V[VehicleBody3D]
-    PID --> V
-```
+The ego car is a real `VehicleBody3D`. It doesn't read the simulator's state. It
+works from noisy lidar returns, wheel odometry, a gyro and GNSS:
 
 ```
- lidar x2 + shapecast ─► tracker ─┐
- traffic-light camera ────────────┼─► behaviour FSM + speed planner ─► pure pursuit ─► steering
- pose ─► map matching ─► A* route ┘        │                         └► PID ─► engine force / brake
-                                           └─► lane changes (re-plan A*)
+ noisy lidar x2 ─► clustering + L-shape boxes ─► tracker (KF / CTRV-UKF, Hungarian) ─► lane-aware prediction ─┐
+ odometry + gyro + GNSS ─► EKF pose (rear axle, ZUPT) ─► map matching ─► A* route                               │
+ traffic-light camera ──────────────────────────────────────────────────────────────────────────────────────────►├─► Frenet lattice (path)
+                                                                                                                 └─► behaviour + speed constraints (speed)
+                                                                   pure pursuit ◄─ path        PID or learned MLP ◄─ target speed
 ```
 
-| Stage | What it does | Code |
+Around it are 50 NPC cars, each with an IDM/MOBIL driver model and a personality
+(calm, normal or aggressive: aggressive drivers cut in and run fresh reds), plus
+40 pedestrians (some of them jaywalk), signalised junctions, a roundabout, road
+works and a highway loop.
+
+![The stack slowing past parked cars that could hide a pedestrian (debug view: tracked boxes, Frenet candidates, predictions)](docs/occluded_pedestrian.gif)
+
+## Results
+
+### Fuzzing: failures per 1000 randomised runs
+
+The fuzzer samples every scenario's knobs (trigger distances, speeds, timings,
+traffic density, share of aggressive drivers) and the traffic seed. It ran 30
+runs per scenario with the same fuzz seed both times. "Before" is the original
+stack (perfect perception and pose) against the new traffic; "now" is the full
+stack, which also has to deal with sensor noise and localization error.
+
+| Scenario | Failures per 1000 (before) | Failures per 1000 (now) | Main failure modes now |
+|---|---|---|---|
+| `red_light` | 0 | 0 | - |
+| `jaywalker` | 33 | 67 | pedestrian_too_close 2, collision 1 |
+| `road_works` | 167 | 0 | - |
+| `roundabout` | 0 | 33 | did_not_finish 1, collision 1 |
+| `highway_merge` | 33 | 0 | - |
+| `cross_town` | 167 | 0 | - |
+| `cut_in` | 0 | 0 | - |
+| `lead_brake` | 0 | 0 | - |
+| `red_runner` | 67 | 67 | collision 2, lane_deviation 2 |
+| `occluded_ped` | 567 | 133 | pedestrian_too_close 4, collision 2, lane_deviation 1 |
+| `stalled_car` | 1000 | 133 | did_not_finish 4 |
+| **all** | **185** (61/330) | **39** (13/330) | |
+
+The original 6 hand-written scenarios passed 30/30, but the same stack failed
+**185 times per 1000** once the world pushed back. The current stack fails **39
+times per 1000**, with noisy sensors and an estimated pose instead of ground
+truth. What is left is mostly at the edge of physics:
+- a pedestrian stepping out 9–10 m ahead from behind a parked car;
+- a fast jaywalker 13 m ahead;
+- a red-light runner timed to arrive with the car.
+
+Each one is a shrunk regression case in
+[`autonomy/scenarios/regressions.json`](autonomy/scenarios/regressions.json).
+
+### Ablation: what each part is worth
+
+The same 40 fuzzed cases for every row (4 for each scenario except `cross_town`, fuzz seed 2). Each row
+switches one part of the stack back to its simple version with `--ablate`.
+
+| Configuration | Failures per 1000 | Collisions | Ped. too close | Did not finish |
+|---|---|---|---|---|
+| full stack | 100 (4/40) | 2 | 0 | 3 |
+| − occlusion & kerb caution | 125 (5/40) | 3 | 1 | 2 |
+| − Frenet lattice (lane centre only) | 100 (4/40) | 1 | 0 | 4 |
+| − lane-aware prediction (CV only) | 50 (2/40) | 0 | 0 | 2 |
+| − tracker & sensor noise (oracle objects) | 175 (7/40) | 2 | 0 | 5 |
+| − EKF (true pose) | 75 (3/40) | 1 | 0 | 3 |
+| original stack (all of the above off) | 200 (8/40) | 2 | 2 | 4 |
+
+40 cases per row is a small sample: a difference of one or two failures is
+noise. Removing prediction even came out slightly *better*. What does show
+clearly:
+- The full stack fails half as often as the original stack.
+- Without the tracker, `stalled_car` fails every time: stall detection needs
+  the tracker's "standing still" time.
+- Occlusion awareness is what stops collisions with pedestrians hidden behind
+  parked cars.
+
+The campaign table above (330 runs per side) is the more reliable comparison.
+
+### Learned vs. rule-based speed planning
+
+A 2×64 MLP replaces "tightest constraint + PID":
+- **BC:** behaviour cloning from the rule planner, trained on 21.5k samples
+  from 42 fuzzed runs.
+- **DAgger:** one more round, with the rule planner labelling the states the
+  network visited itself.
+- **Shielded:** the DAgger network, overruled by the rules when they call for
+  an emergency stop.
+
+All rows use the same 40 fuzzed cases.
+
+| Configuration | Failures per 1000 | Collisions | Ped. too close | Did not finish |
+|---|---|---|---|---|
+| rules (constraints + PID) | 100 (4/40) | 2 | 0 | 3 |
+| learned: BC | 75 (3/40) | 0 | 1 | 2 |
+| learned: DAgger | 150 (6/40) | 1 | 0 | 3 |
+| learned: DAgger + shield | 150 (6/40) | 2 | 0 | 3 |
+
+Behaviour cloning matches the rule planner on these cases (validation MAE
+0.26 m/s²). One round of DAgger doesn't help here: it lowers the error on the
+learned policy's own states but adds failures in `stalled_car` (it creeps
+where the rules wait) and one red-light violation. The shield only catches
+emergency stops, so it doesn't fix those. That's an honest negative result,
+and the next step would be more DAgger rounds or RL fine-tuning against the
+fuzzer.
+
+### Scenario suite (CI)
+
+Eleven scenarios × 5 seeds, all with the full stack:
+
+| Scenario | Passed | Collisions | Min. pedestrian distance | Min. TTC | Max lane deviation | Mean time | Jerk (RMS) | Localization error (mean / max) | MOTA |
+|---|---|---|---|---|---|---|---|---|---|
+| `red_light` | 5/5 | 0 | 12.20 m | - | 0.63 m | 58.4 s | 3.7 m/s³ | 0.11 / 0.37 m | 0.51 |
+| `jaywalker` | 5/5 | 0 | 2.99 m | 7.5 s | 0.56 m | 39.4 s | 3.0 m/s³ | 0.14 / 0.41 m | 0.74 |
+| `road_works` | 5/5 | 0 | 2.72 m | 2.1 s | 1.10 m | 58.1 s | 3.3 m/s³ | 0.16 / 0.47 m | 0.70 |
+| `roundabout` | 5/5 | 0 | 8.67 m | 4.7 s | 0.74 m | 34.2 s | 3.0 m/s³ | 0.16 / 0.46 m | 0.51 |
+| `highway_merge` | 5/5 | 0 | - | 8.0 s | 0.78 m | 52.5 s | 2.8 m/s³ | 0.27 / 0.74 m | -0.32 |
+| `cross_town` | 5/5 | 0 | 12.24 m | 1.3 s | 0.95 m | 170.6 s | 3.3 m/s³ | 0.16 / 0.53 m | 0.52 |
+| `cut_in` | 5/5 | 0 | - | - | 1.21 m | 38.4 s | 2.9 m/s³ | 0.31 / 0.98 m | -0.06 |
+| `lead_brake` | 5/5 | 0 | - | 2.8 s | 1.03 m | 37.5 s | 2.7 m/s³ | 0.31 / 0.72 m | -0.11 |
+| `red_runner` | 5/5 | 0 | 12.15 m | 6.0 s | 0.88 m | 21.3 s | 3.2 m/s³ | 0.20 / 0.52 m | 0.34 |
+| `occluded_ped` | 5/5 | 0 | 3.19 m | 1.4 s | 0.65 m | 65.6 s | 3.0 m/s³ | 0.14 / 0.42 m | 0.62 |
+| `stalled_car` | 5/5 | 0 | 12.22 m | 1.4 s | 1.28 m | 32.6 s | 2.8 m/s³ | 0.16 / 0.42 m | 0.51 |
+
+The metrics come from simulator ground truth, never from the stack's own beliefs:
+- **Safety:** collisions, red-light violations, pedestrian clearance, lane
+  deviation, minimum time-to-collision on the planned path, and time in RSS
+  longitudinal violation.
+- **Localization:** EKF error.
+- **Perception:** CLEAR-MOT tracking quality against the bodies the lidar
+  actually hit.
+
+On the highway, MOTA is weak: sparse returns from cars at 25 m/s+ produce many
+short-lived tracks. That's listed under limitations.
+
+## What's in the stack
+
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) covers each module and the
+reasoning behind it, including the bugs the fuzzer and the ablations exposed.
+
+| | Method | Code |
 |---|---|---|
-| Lidar | RayCast3D fans on layers 2-5 (vehicles, pedestrians, obstacles, buildings). The surround unit interleaves its beams every other frame like a spinning lidar. `L` shows the beams. | `autonomy/sensors/lidar.gd` |
-| Tracker | Groups returns into objects, estimates each object's velocity from frame to frame, coasts briefly through missed frames. | `autonomy/sensors/perception.gd` |
-| Forward ShapeCast | A box swept 25 m ahead of the bumper: a short-range safety net. | `autonomy/ego/ego_car.tscn` |
-| Traffic-light camera | Reads the signal for the lane ahead, only within 90 m, inside a 180° field of view and not behind a building; drops 3% of frames, so the planner has to handle "unseen". | `autonomy/sensors/traffic_light_camera.gd` |
-| Localization | Projects the car onto its route lanes (no confusion where junction lanes overlap); falls back to a global `TrafficNetwork.nearest()`-style search and re-plans if the car is more than 4 m off its lane. | `autonomy/localization/localizer.gd` |
-| Routing | A* over the lane graph (successors + lane changes), straight-line heuristic, skipping the unprotected left turns NPCs also avoid. | `autonomy/planning/route_planner.gd` |
-| Reference path | The route ahead sampled every meter, with curvature speed limits and events: stop lines, roundabout yields, merges, goal. | `autonomy/planning/ref_path.gd` |
-| Behaviour | Gathers stop constraints (speed limits, curves, lights, yields, merges, objects in or entering the corridor) and picks the tightest. States: `CRUISE`, `FOLLOW`, `STOP_AT_LIGHT`, `YIELD`, `EMERGENCY_BRAKE`, `LANE_CHANGE`, `WAIT`, `ARRIVED`. | `autonomy/planning/behaviour.gd` |
-| Control | Pure pursuit (`δ = atan(2L sin α / Ld)`, look-ahead grows with speed) and a PID on speed with a jerk limit; the car maps acceleration to engine force or brake from its measured response. | `autonomy/control/`, `autonomy/autopilot.gd`, `autonomy/ego/ego_car.gd` |
-| Scoring | Ground truth from the simulator: collisions, red-light violations, closest pedestrian, lane deviation, time, jerk. | `autonomy/scenarios/metrics.gd` |
+| Lidar | Planar RayCast3D fans with range and bearing noise, dropout and ghost returns, placed with the estimated pose | `autonomy/sensors/lidar.gd` |
+| Clustering | Range-adaptive Euclidean clustering per class, L-shape box fitting (Zhang 2017) | `autonomy/sensors/clustering.gd` |
+| Tracking | Track-guided fragment merging, Mahalanobis gating, Hungarian assignment, CV Kalman filter / CTRV unscented Kalman filter, tentative/confirmed/deleted tracks | `autonomy/sensors/tracker.gd`, `autonomy/math/` |
+| Localization | EKF on the rear axle (odometry + gyro bias + GNSS with lever arm), χ² outlier gating, zero-velocity updates | `autonomy/localization/pose_ekf.gd` |
+| Prediction | Lane-graph matching, multi-hypothesis (lane follow / lane change / CTRV), growing uncertainty | `autonomy/planning/prediction.gd` |
+| Path planning | Frenet lattice of quintic lateral profiles (Werling 2010), swept against predictions, trajectory stitching | `autonomy/planning/frenet_planner.gd` |
+| Speed / behaviour | Stop-constraint speed planner + state machine, occlusion-aware speed, stalled-vehicle handling | `autonomy/planning/behaviour.gd` |
+| Control | Pure pursuit, PID with anti-windup and jerk limits | `autonomy/control/` |
+| Learning | Behaviour cloning + DAgger (PyTorch), MLP inference in GDScript, optional safety shield | `autonomy/learning/`, `tools/train_policy.py` |
+| NPC traffic | IDM car following, MOBIL lane changes, driver profiles, red-light runners | `npc_car.gd`, `traffic/driver_profile.gd` |
+| Evaluation | Safety metrics (TTC, RSS), CLEAR-MOT, fuzzer (uniform + cross-entropy search, shrinking), regression cases | `autonomy/scenarios/` |
 
-### What is ground truth and what is sensed
+## Running it
 
-This is a learning project, so some shortcuts are deliberate and labelled:
-
-- **Object classes come from collision layers.** The lidar knows whether a return hit a
-  vehicle, a pedestrian, an obstacle or a building, the way a segmentation network would
-  tell you. Returns are grouped into objects by the body they hit (a stand-in for
-  clustering). Positions and velocities, though, are only what the beams see.
-- **The traffic-light camera is ground-truth assisted.** It does not run a detector on
-  pixels; it reads the colour of signal heads it could plausibly see (range, field of
-  view, building occlusion, random dropout). Unseen lights are treated as red if the car
-  can still stop comfortably.
-- **Pose is exact odometry** from the physics body; localization is the map matching on top.
-
-## Controls
+Open the project in Godot 4.7 and press Play (`autonomy/sim.tscn`).
 
 | Key | Action |
 |---|---|
-| `T` | Autopilot on / off (manual driving) |
-| `W A S D` / arrows, `Space` | Drive manually, handbrake |
-| `1` - `6` | Run a scenario (red light, jaywalker, road works, roundabout, highway merge, cross-town) |
-| `0` | Free drive: the autopilot keeps picking random destinations |
+| `T` | Autopilot on / off (manual driving with `W A S D` / arrows, `Space` handbrake) |
+| `1` - `9`, `N` | Run a scenario / the next one |
+| `0` | Free drive (random destinations) |
 | `R` | Race mode: time trial on the highway loop |
-| `G` | New random destination |
-| `L` | Show the lidar beams |
-| `C` | Camera: chase, high chase, top-down |
-| `Esc` | Quit |
+| `V` | Debug view: tracks, covariance ellipses, predictions, Frenet candidates |
+| `L` | Lidar beams |
+| `G`, `C`, `Esc` | New destination, camera, quit |
 
-Open the project in Godot 4.7 and press Play: the main scene is `autonomy/sim.tscn`, which
-loads the city from `node_3d.tscn` and starts in free drive.
+Headless, from the project folder:
+
+```sh
+godot --headless --path . --script res://tests/run_tests.gd                      # unit tests
+godot --headless --path . -- --scenarios all --seeds 1,2,3 --jobs 6              # scenario suite
+godot --headless --path . -- --scenarios regressions --jobs 6                    # fuzzer findings
+godot --headless --path . -- --fuzz 30 --template all --jobs 8 --shrink          # fuzz campaign
+godot --headless --path . -- --fuzz 40 --template cut_in --search cem            # cross-entropy search for failures
+godot --headless --path . -- --scenarios all --ablate frenet,occlusion           # ablations
+godot --headless --path . -- --scenarios all --policy shielded \
+      --policy-file res://autonomy/learning/policy_dagger.json                   # learned speed policy
+godot --headless --path . -- --scenarios red_light --seeds 7 --params '{"green_left": 5.6}'
+godot --headless --path . -- --race --laps 1                                     # time trial
+```
+
+- **Workers.** `--jobs N` runs N simulator workers in parallel, each stepping
+  physics at exactly 60 Hz as fast as the CPU allows. Results go to
+  `results/`.
+- **Replays.** `--record-failures` (or `--record`) saves a 10 Hz replay of each
+  run. Watch one with
+  `godot --path . res://autonomy/replay/replay_viewer.tscn -- --replay <file>`
+  (top-down; space, arrows, `+`/`-`).
+- **Training data.** `--log-policy` writes (observation, expert action) pairs.
+  Train with `python3 tools/train_policy.py <files> -o policy.json`.
 
 ## Scenarios
 
-Every scenario runs in the full city: NPC traffic, pedestrians and signals on their usual
-cycles. A run passes when the car reaches its goal in time with **0 collisions, 0
-red-light violations, at least 1.0 m from every pedestrian and within 1.5 m of its
-reference path**.
-
 | Scenario | What it tests |
 |---|---|
-| `red_light` | The light ahead turns yellow then red as the car approaches: stop at the line, wait out the cycle (including the pedestrian scramble), go on green. |
-| `jaywalker` | A pedestrian steps off the kerb 28 m ahead, mid-block: predict the crossing, brake, wait, carry on. |
-| `road_works` | Cones and barriers close the right lane: change lanes around them, then turn left at a T-junction. |
-| `roundabout` | Enter from the west, yielding to circulating traffic (extra cars are spawned to make sure there is some), exit north. |
-| `highway_merge` | On-ramp merge into fast traffic (six extra cars timed to arrive with the ego car): gap acceptance over the whole taper, then cruise at 100 km/h. |
-| `cross_town` | A* route across the city through several signals and turns. |
+| `red_light` | The light turns yellow, then red, on approach. |
+| `jaywalker` | A pedestrian steps off the kerb mid-block. |
+| `road_works` | Cones close a lane: change lanes, then turn left. |
+| `roundabout` | Yield to circulating traffic. |
+| `highway_merge` | On-ramp gap acceptance into fast traffic. |
+| `cross_town` | A* route through several signals and turns. |
+| `cut_in` | An aggressive driver overtakes, cuts in close and brakes. |
+| `lead_brake` | The lead car brakes hard to a stop at highway speed. |
+| `red_runner` | A car from the side road runs its red and turns across the car's path. |
+| `occluded_ped` | A pedestrian steps out from behind a parked car. |
+| `stalled_car` | A broken-down car just past a blind bend: stop, then pass it. |
 
-### Running them headless
-
-```sh
-godot --headless --path . -- --scenarios all                 # all six, seeds 1,2,3
-godot --headless --path . -- --scenarios red_light,jaywalker --seeds 4,5
-godot --headless --path . -- --race --laps 1                 # time trial
-```
-
-The runner re-launches itself with `--fixed-fps 60`, so physics still steps at exactly
-60 Hz but the run goes as fast as the CPU allows (a few minutes for all six scenarios over three seeds). It writes
-`results/scenario_results.json` and `results/scenario_results.csv` and exits with code 1
-if any run fails. `--trace` prints the car's state every second.
-
-### Results
-
-| Scenario | Passed | Collisions | Red-light violations | Min. pedestrian distance | Max lane deviation | Mean time | Jerk (RMS) |
-|---|---|---|---|---|---|---|---|
-| `red_light` | 5/5 | 0 | 0 | 12.75 m | 0.34 m | 55.7 s | 1.7 m/s³ |
-| `jaywalker` | 5/5 | 0 | 0 | 3.01 m | 0.34 m | 38.2 s | 2.2 m/s³ |
-| `road_works` | 5/5 | 0 | 0 | 2.18 m | 0.47 m | 55.6 s | 2.8 m/s³ |
-| `roundabout` | 5/5 | 0 | 0 | 8.71 m | 1.06 m | 37.8 s | 2.1 m/s³ |
-| `highway_merge` | 5/5 | 0 | 0 | no pedestrians near | 0.37 m | 50.1 s | 2.0 m/s³ |
-| `cross_town` | 5/5 | 0 | 0 | 12.61 m | 0.34 m | 156.8 s | 1.7 m/s³ |
-
-30/30 runs passed over seeds 1, 2, 3, 4, 5 (`godot --headless --path . -- --scenarios all --seeds 1,2,3,4,5`). Per-run numbers, including collision logs and time spent in each behaviour state, are in [`results/scenario_results.json`](results/scenario_results.json) and [`results/scenario_results.csv`](results/scenario_results.csv).
-
-## Race mode ("GP")
-
-`R` (or `--race`) puts the car on the highway on-ramp for a flying-lap time trial round
-`HW_Loop` in live traffic. The autopilot is allowed 120% of the posted limit and
-overtakes slower cars; the HUD shows the current, best and previous laps.
-
-Headless result (`godot --headless --path . -- --race --laps 2`): laps 114.57 s, 104.70 s, best lap **104.70 s**, average 81.6 km/h, 0 collisions. Saved in [`results/race_result.json`](results/race_result.json).
-
-## Project layout
-
-```
-autonomy/            the self-driving stack (this project's AV code)
-  sensors/           lidar, tracker, traffic-light camera
-  localization/      map matching
-  planning/          A* routing, reference path, behaviour FSM
-  control/           pure pursuit, PID
-  ego/               the ego VehicleBody3D scene
-  scenarios/         scenario definitions, director, metrics
-  race/              time-trial mode
-  ui/                HUD and chase camera
-  sim.tscn           main scene (city + ego car)
-  session.gd         autoload: what to run, batch runner
-node_3d.tscn         the city: roads, junctions, signals, props
-traffic/             lane graph and signal controllers
-npc_car.gd           NPC traffic, traffic_seeder.gd spawns it
-pedestrians/         sidewalks, crosswalks, jaywalkers
-props/ city/         parked cars, cones, signs, buildings
-results/             committed scenario results
-```
+A run passes if it reaches the goal in time with:
+- 0 collisions;
+- 0 red-light violations;
+- at least 1 m from every pedestrian;
+- no more than 1.5 m from its reference path.
 
 ## Known limitations
 
-- NPC cars are kinematic and only look about 34 m ahead along their own lane, so they
-  can't avoid a much slower car that appears in their lane at highway speed. The ego
-  car's merge logic therefore waits for generous gaps, and it never stops inside a
-  tapered merge.
-- Lane changes happen around static obstacles, when the route needs a different lane,
-  and (race mode) to overtake; there is no general "change to a faster lane" logic.
-- The ego car avoids unprotected left turns at shared-phase signals, like the NPCs.
-- Results are deterministic for a given seed on one machine; Jolt is not guaranteed to
-  be bit-identical across platforms.
+- **Segmentation is ground-truth assisted.** Each lidar return carries the
+  class of the collision layer it hit, standing in for a segmentation network.
+  Clustering, boxes, association and velocities are all estimated. The
+  traffic-light camera reads signal colours within range, field of view and
+  line of sight rather than detecting them in pixels.
+- **The lidar is planar** (2D fans). Far or fast cars give sparse returns, so
+  highway MOTA is low, even though driving on the highway is fine.
+- **NPCs are kinematic.** They react to the ego car through IDM and MOBIL but
+  never swerve.
+- **The learned policy only sets speed.** Steering is still the Frenet planner
+  plus pure pursuit. There is no RL fine-tuning yet: DAgger only, since a
+  rule-based expert is available on every state.
+- **No MPC.** Control is pure pursuit + PID. Tracking in tight manoeuvres
+  (pulling out round a stalled car) is the weakest part of control.
+- **Determinism.** Results are deterministic per seed on one machine; Jolt
+  isn't guaranteed bit-identical across platforms.

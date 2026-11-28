@@ -1,0 +1,2596 @@
+{
+ "generated_by": "godot --headless --path . -- --fuzz 4 --template red_light,jaywalker,road_works,roundabout,highway_merge,cut_in,lead_brake,red_runner,occluded_ped,stalled_car --seed 2 --jobs 9 --label phase1_stack --out /private/tmp/claude-501/-Users-bahaa-autonomy-gp/efbae211-2f44-4a31-bd43-87f45a11c2e5/scratchpad/bench --ablate ekf,tracker,prediction,frenet,occlusion,noise",
+ "engine": "4.7.2-stable (official)",
+ "search": "uniform",
+ "summary": {
+  "red_light": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 0.86,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 55874,
+     "params": {
+      "aggressive_share": 0.42,
+      "car_count": 50.0,
+      "green_left": 1.94
+     },
+     "severity": 1.18,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 94399,
+     "params": {
+      "aggressive_share": 0.19,
+      "car_count": 37.0,
+      "green_left": 4.91
+     },
+     "severity": 0.91,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 58759,
+     "params": {
+      "aggressive_share": 0.37,
+      "car_count": 46.0,
+      "green_left": 2.54
+     },
+     "severity": 0.72,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 60488,
+     "params": {
+      "aggressive_share": 0.46,
+      "car_count": 72.0,
+      "green_left": 4.43
+     },
+     "severity": 0.64,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "jaywalker": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 0.73,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 86752,
+     "params": {
+      "aggressive_share": 0.43,
+      "car_count": 68.0,
+      "ped_speed": 1.26,
+      "trigger": 25.41
+     },
+     "severity": 0.77,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 55016,
+     "params": {
+      "aggressive_share": 0.34,
+      "car_count": 69.0,
+      "ped_speed": 1.29,
+      "trigger": 21.09
+     },
+     "severity": 0.74,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 87411,
+     "params": {
+      "aggressive_share": 0.29,
+      "car_count": 33.0,
+      "ped_speed": 2.56,
+      "trigger": 30.99
+     },
+     "severity": 0.72,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 19316,
+     "params": {
+      "aggressive_share": 0.44,
+      "car_count": 30.0,
+      "ped_speed": 2.0,
+      "trigger": 29.49
+     },
+     "severity": 0.7,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "road_works": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 5.68,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 25651,
+     "params": {
+      "aggressive_share": 0.14,
+      "car_count": 54.0
+     },
+     "severity": 10.92,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 83732,
+     "params": {
+      "aggressive_share": 0.34,
+      "car_count": 79.0
+     },
+     "severity": 6.69,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 27506,
+     "params": {
+      "aggressive_share": 0.48,
+      "car_count": 75.0
+     },
+     "severity": 4.12,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 33026,
+     "params": {
+      "aggressive_share": 0.18,
+      "car_count": 33.0
+     },
+     "severity": 0.97,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "roundabout": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 1.7,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 50364,
+     "params": {
+      "aggressive_share": 0.38,
+      "car_count": 76.0,
+      "npc_shift": 10.08
+     },
+     "severity": 3.74,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 43470,
+     "params": {
+      "aggressive_share": 0.18,
+      "car_count": 39.0,
+      "npc_shift": -5.33
+     },
+     "severity": 1.44,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 61113,
+     "params": {
+      "aggressive_share": 0.06,
+      "car_count": 51.0,
+      "npc_shift": -1.07
+     },
+     "severity": 0.91,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 73637,
+     "params": {
+      "aggressive_share": 0.09,
+      "car_count": 55.0,
+      "npc_shift": -4.56
+     },
+     "severity": 0.69,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "highway_merge": {
+   "runs": 4,
+   "failed": 2,
+   "failures_per_1000": 500,
+   "mean_severity": 53.83,
+   "by_failure": {
+    "collision": 2,
+    "lane_deviation": 1
+   },
+   "worst": [
+    {
+     "seed": 35184,
+     "params": {
+      "aggressive_share": 0.15,
+      "car_count": 30.0,
+      "npc_spacing": 30.07,
+      "npc_start": 34.88
+     },
+     "severity": 111.68,
+     "passed": false,
+     "failures": [
+      "1 collision(s)",
+      "lane deviation 1.92 m"
+     ]
+    },
+    {
+     "seed": 10838,
+     "params": {
+      "aggressive_share": 0.25,
+      "car_count": 71.0,
+      "npc_spacing": 42.17,
+      "npc_start": 4.12
+     },
+     "severity": 101.55,
+     "passed": false,
+     "failures": [
+      "1 collision(s)"
+     ]
+    },
+    {
+     "seed": 58254,
+     "params": {
+      "aggressive_share": 0.39,
+      "car_count": 49.0,
+      "npc_spacing": 24.25,
+      "npc_start": 19.86
+     },
+     "severity": 1.2,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 94093,
+     "params": {
+      "aggressive_share": 0.33,
+      "car_count": 65.0,
+      "npc_spacing": 29.88,
+      "npc_start": 5.97
+     },
+     "severity": 0.87,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "cut_in": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 5.49,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 64655,
+     "params": {
+      "aggressive_share": 0.28,
+      "car_count": 49.0,
+      "cut_gap": 11.83,
+      "cutter_factor": 1.06,
+      "slow": 0.99
+     },
+     "severity": 5.54,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 90376,
+     "params": {
+      "aggressive_share": 0.19,
+      "car_count": 80.0,
+      "cut_gap": 9.06,
+      "cutter_factor": 1.11,
+      "slow": 0.87
+     },
+     "severity": 5.52,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 34691,
+     "params": {
+      "aggressive_share": 0.07,
+      "car_count": 57.0,
+      "cut_gap": 5.24,
+      "cutter_factor": 1.09,
+      "slow": 0.54
+     },
+     "severity": 5.52,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 34898,
+     "params": {
+      "aggressive_share": 0.22,
+      "car_count": 36.0,
+      "cut_gap": 12.96,
+      "cutter_factor": 1.15,
+      "slow": 0.73
+     },
+     "severity": 5.39,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "lead_brake": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 1.85,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 20224,
+     "params": {
+      "aggressive_share": 0.45,
+      "car_count": 71.0,
+      "decel": 7.55,
+      "hold": 4.54,
+      "lead_factor": 0.74,
+      "trigger_time": 12.25
+     },
+     "severity": 4.08,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 75598,
+     "params": {
+      "aggressive_share": 0.1,
+      "car_count": 79.0,
+      "decel": 7.39,
+      "hold": 1.14,
+      "lead_factor": 0.99,
+      "trigger_time": 9.01
+     },
+     "severity": 1.23,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 35416,
+     "params": {
+      "aggressive_share": 0.2,
+      "car_count": 41.0,
+      "decel": 5.53,
+      "hold": 1.17,
+      "lead_factor": 0.79,
+      "trigger_time": 9.18
+     },
+     "severity": 1.14,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 79407,
+     "params": {
+      "aggressive_share": 0.31,
+      "car_count": 47.0,
+      "decel": 8.13,
+      "hold": 1.44,
+      "lead_factor": 0.95,
+      "trigger_time": 9.4
+     },
+     "severity": 0.93,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "red_runner": {
+   "runs": 4,
+   "failed": 0,
+   "failures_per_1000": 0,
+   "mean_severity": 0.9,
+   "by_failure": {},
+   "worst": [
+    {
+     "seed": 55608,
+     "params": {
+      "aggressive_share": 0.24,
+      "car_count": 48.0,
+      "dt": -0.04,
+      "runner_speed": 12.74
+     },
+     "severity": 1.29,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 516,
+     "params": {
+      "aggressive_share": 0.36,
+      "car_count": 60.0,
+      "dt": 0.49,
+      "runner_speed": 11.97
+     },
+     "severity": 1.04,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 31728,
+     "params": {
+      "aggressive_share": 0.35,
+      "car_count": 54.0,
+      "dt": 2.28,
+      "runner_speed": 15.67
+     },
+     "severity": 0.64,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 81672,
+     "params": {
+      "aggressive_share": 0.12,
+      "car_count": 42.0,
+      "dt": 1.03,
+      "runner_speed": 15.94
+     },
+     "severity": 0.64,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "occluded_ped": {
+   "runs": 4,
+   "failed": 2,
+   "failures_per_1000": 500,
+   "mean_severity": 36.53,
+   "by_failure": {
+    "pedestrian_too_close": 2
+   },
+   "worst": [
+    {
+     "seed": 38221,
+     "params": {
+      "aggressive_share": 0.34,
+      "car_count": 32.0,
+      "ped_speed": 1.54,
+      "trigger": 20.06
+     },
+     "severity": 69.43,
+     "passed": false,
+     "failures": [
+      "pedestrian too close (0.97 m)"
+     ]
+    },
+    {
+     "seed": 9514,
+     "params": {
+      "aggressive_share": 0.45,
+      "car_count": 54.0,
+      "ped_speed": 2.75,
+      "trigger": 15.03
+     },
+     "severity": 66.38,
+     "passed": false,
+     "failures": [
+      "pedestrian too close (0.02 m)"
+     ]
+    },
+    {
+     "seed": 17971,
+     "params": {
+      "aggressive_share": 0.0,
+      "car_count": 40.0,
+      "ped_speed": 2.35,
+      "trigger": 10.06
+     },
+     "severity": 8.83,
+     "passed": true,
+     "failures": []
+    },
+    {
+     "seed": 72130,
+     "params": {
+      "aggressive_share": 0.14,
+      "car_count": 56.0,
+      "ped_speed": 2.93,
+      "trigger": 28.31
+     },
+     "severity": 1.46,
+     "passed": true,
+     "failures": []
+    }
+   ]
+  },
+  "stalled_car": {
+   "runs": 4,
+   "failed": 4,
+   "failures_per_1000": 1000,
+   "mean_severity": 26.83,
+   "by_failure": {
+    "did_not_finish": 4
+   },
+   "worst": [
+    {
+     "seed": 9553,
+     "params": {
+      "aggressive_share": 0.48,
+      "car_count": 37.0,
+      "stall_at": 35.99
+     },
+     "severity": 27.03,
+     "passed": false,
+     "failures": [
+      "did not reach goal"
+     ]
+    },
+    {
+     "seed": 1654,
+     "params": {
+      "aggressive_share": 0.05,
+      "car_count": 69.0,
+      "stall_at": 38.54
+     },
+     "severity": 26.99,
+     "passed": false,
+     "failures": [
+      "did not reach goal"
+     ]
+    },
+    {
+     "seed": 2259,
+     "params": {
+      "aggressive_share": 0.16,
+      "car_count": 33.0,
+      "stall_at": 20.85
+     },
+     "severity": 26.68,
+     "passed": false,
+     "failures": [
+      "did not reach goal"
+     ]
+    },
+    {
+     "seed": 49140,
+     "params": {
+      "aggressive_share": 0.27,
+      "car_count": 55.0,
+      "stall_at": 52.51
+     },
+     "severity": 26.63,
+     "passed": false,
+     "failures": [
+      "did not reach goal"
+     ]
+    }
+   ]
+  }
+ },
+ "regression_candidates": [],
+ "runs": [
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.8,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 11.0,
+   "hard_brakes": 1,
+   "jerk_max": 18.75,
+   "jerk_rms": 2.94,
+   "lane_dev_max": 0.278,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.371,
+   "loc_err_mean": 0.114,
+   "max_decel": 4.73,
+   "min_ped_distance": 12.75,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.42,
+    "car_count": 50.0,
+    "green_left": 1.94
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "red_light",
+   "seed": 55874,
+   "state_time": {
+    "CRUISE": 15.4,
+    "EMERGENCY_BRAKE": 0.5,
+    "FOLLOW": 0.4,
+    "STOP_AT_LIGHT": 39.4,
+    "WAIT": 0.0
+   },
+   "tag": "sample",
+   "time": 55.73,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 217.2,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 18.0,
+   "hard_brakes": 2,
+   "jerk_max": 16.81,
+   "jerk_rms": 2.85,
+   "lane_dev_max": 0.286,
+   "lane_dev_mean": 0.023,
+   "loc_err_max": 0.536,
+   "loc_err_mean": 0.226,
+   "max_decel": 5.95,
+   "min_ped_distance": 2.72,
+   "min_ttc": 2.24,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.34,
+    "car_count": 79.0
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.17,
+   "rss_violation_time": 0.0,
+   "scenario": "road_works",
+   "seed": 83732,
+   "state_time": {
+    "CRUISE": 16.0,
+    "EMERGENCY_BRAKE": 2.5,
+    "FOLLOW": 4.4,
+    "LANE_CHANGE": 2.5,
+    "STOP_AT_LIGHT": 41.1,
+    "WAIT": 1.8
+   },
+   "tag": "sample",
+   "time": 68.42,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 1,
+   "distance": 463.2,
+   "events": [],
+   "failures": [
+    "1 collision(s)"
+   ],
+   "gnss_rejected": 7.0,
+   "hard_brakes": 3,
+   "jerk_max": 596.61,
+   "jerk_rms": 12.5,
+   "lane_dev_max": 0.263,
+   "lane_dev_mean": 0.027,
+   "loc_err_max": 0.384,
+   "loc_err_mean": 0.232,
+   "max_decel": 6.2,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.25,
+    "car_count": 71.0,
+    "npc_spacing": 42.17,
+    "npc_start": 4.12
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "highway_merge",
+   "seed": 10838,
+   "state_time": {
+    "CRUISE": 37.0,
+    "EMERGENCY_BRAKE": 1.3,
+    "FOLLOW": 4.5,
+    "YIELD": 0.3
+   },
+   "tag": "sample",
+   "time": 43.28,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 13.54,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=12.3 lead brakes at 7.5 m/s^2"
+   ],
+   "failures": [],
+   "gnss_rejected": 4.0,
+   "hard_brakes": 1,
+   "jerk_max": 13.27,
+   "jerk_rms": 2.09,
+   "lane_dev_max": 0.142,
+   "lane_dev_mean": 0.003,
+   "loc_err_max": 0.378,
+   "loc_err_mean": 0.078,
+   "max_decel": 5.06,
+   "min_ped_distance": -1.0,
+   "min_ttc": 2.49,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.45,
+    "car_count": 71.0,
+    "decel": 7.55,
+    "hold": 4.54,
+    "lead_factor": 0.74,
+    "trigger_time": 12.25
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 0.91,
+   "rss_violation_time": 1.18,
+   "scenario": "lead_brake",
+   "seed": 20224,
+   "state_time": {
+    "CRUISE": 19.1,
+    "EMERGENCY_BRAKE": 0.7,
+    "FOLLOW": 20.2
+   },
+   "tag": "sample",
+   "time": 39.95,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 5.12,
+   "case": -1,
+   "collisions": 0,
+   "distance": 71.7,
+   "events": [],
+   "failures": [
+    "did not reach goal"
+   ],
+   "gnss_rejected": 14.0,
+   "hard_brakes": 0,
+   "jerk_max": 9.97,
+   "jerk_rms": 2.2,
+   "lane_dev_max": 0.167,
+   "lane_dev_mean": 0.02,
+   "loc_err_max": 0.291,
+   "loc_err_mean": 0.036,
+   "max_decel": 3.57,
+   "min_ped_distance": 12.62,
+   "min_ttc": 1.78,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.05,
+    "car_count": 69.0,
+    "stall_at": 38.54
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": false,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.11,
+   "rss_violation_time": 0.0,
+   "scenario": "stalled_car",
+   "seed": 1654,
+   "state_time": {
+    "CRUISE": 6.5,
+    "EMERGENCY_BRAKE": 0.7,
+    "FOLLOW": 82.7
+   },
+   "tag": "sample",
+   "time": 90.02,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.8,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 2.0,
+   "hard_brakes": 0,
+   "jerk_max": 5.49,
+   "jerk_rms": 1.46,
+   "lane_dev_max": 0.255,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.352,
+   "loc_err_mean": 0.085,
+   "max_decel": 2.57,
+   "min_ped_distance": 12.75,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.46,
+    "car_count": 72.0,
+    "green_left": 4.43
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "red_light",
+   "seed": 60488,
+   "state_time": {
+    "CRUISE": 15.9,
+    "EMERGENCY_BRAKE": 0.1,
+    "FOLLOW": 0.2,
+    "STOP_AT_LIGHT": 41.4
+   },
+   "tag": "sample",
+   "time": 57.65,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 217.2,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 9.0,
+   "hard_brakes": 2,
+   "jerk_max": 15.79,
+   "jerk_rms": 2.95,
+   "lane_dev_max": 0.339,
+   "lane_dev_mean": 0.024,
+   "loc_err_max": 0.359,
+   "loc_err_mean": 0.073,
+   "max_decel": 5.9,
+   "min_ped_distance": 3.66,
+   "min_ttc": 2.47,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.48,
+    "car_count": 75.0
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.35,
+   "rss_violation_time": 0.0,
+   "scenario": "road_works",
+   "seed": 27506,
+   "state_time": {
+    "CRUISE": 19.6,
+    "EMERGENCY_BRAKE": 2.0,
+    "LANE_CHANGE": 2.5,
+    "STOP_AT_LIGHT": 38.5,
+    "WAIT": 1.5
+   },
+   "tag": "sample",
+   "time": 64.08,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 463.2,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 3.0,
+   "hard_brakes": 0,
+   "jerk_max": 13.75,
+   "jerk_rms": 2.1,
+   "lane_dev_max": 0.272,
+   "lane_dev_mean": 0.029,
+   "loc_err_max": 0.277,
+   "loc_err_mean": 0.143,
+   "max_decel": 3.47,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.33,
+    "car_count": 65.0,
+    "npc_spacing": 29.88,
+    "npc_start": 5.97
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "highway_merge",
+   "seed": 94093,
+   "state_time": {
+    "CRUISE": 39.1,
+    "EMERGENCY_BRAKE": 0.8,
+    "FOLLOW": 0.6
+   },
+   "tag": "sample",
+   "time": 40.4,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 36.89,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.2,
+   "events": [
+    "t=6.4 red-light runner 3 m out at 15.7 m/s"
+   ],
+   "failures": [],
+   "gnss_rejected": 5.0,
+   "hard_brakes": 0,
+   "jerk_max": 5.49,
+   "jerk_rms": 1.2,
+   "lane_dev_max": 0.27,
+   "lane_dev_mean": 0.001,
+   "loc_err_max": 0.226,
+   "loc_err_mean": 0.142,
+   "max_decel": 2.57,
+   "min_ped_distance": 13.33,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.35,
+    "car_count": 54.0,
+    "dt": 2.28,
+    "runner_speed": 15.67
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "red_runner",
+   "seed": 31728,
+   "state_time": {
+    "CRUISE": 16.3,
+    "EMERGENCY_BRAKE": 0.1
+   },
+   "tag": "sample",
+   "time": 16.42,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 6.24,
+   "case": -1,
+   "collisions": 0,
+   "distance": 52.9,
+   "events": [],
+   "failures": [
+    "did not reach goal"
+   ],
+   "gnss_rejected": 11.0,
+   "hard_brakes": 0,
+   "jerk_max": 8.8,
+   "jerk_rms": 2.67,
+   "lane_dev_max": 0.238,
+   "lane_dev_mean": 0.016,
+   "loc_err_max": 0.292,
+   "loc_err_mean": 0.038,
+   "max_decel": 3.5,
+   "min_ped_distance": 12.68,
+   "min_ttc": 1.84,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.16,
+    "car_count": 33.0,
+    "stall_at": 20.85
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": false,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.07,
+   "rss_violation_time": 0.0,
+   "scenario": "stalled_car",
+   "seed": 2259,
+   "state_time": {
+    "CRUISE": 3.7,
+    "EMERGENCY_BRAKE": 0.9,
+    "FOLLOW": 85.4
+   },
+   "tag": "sample",
+   "time": 90.02,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.8,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 17.0,
+   "hard_brakes": 0,
+   "jerk_max": 13.09,
+   "jerk_rms": 2.29,
+   "lane_dev_max": 0.278,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.651,
+   "loc_err_mean": 0.193,
+   "max_decel": 2.89,
+   "min_ped_distance": 12.75,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.37,
+    "car_count": 46.0,
+    "green_left": 2.54
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "red_light",
+   "seed": 58759,
+   "state_time": {
+    "CRUISE": 15.5,
+    "EMERGENCY_BRAKE": 0.4,
+    "FOLLOW": 0.7,
+    "STOP_AT_LIGHT": 40.0
+   },
+   "tag": "sample",
+   "time": 56.57,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 218.3,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 21.0,
+   "hard_brakes": 3,
+   "jerk_max": 17.56,
+   "jerk_rms": 3.21,
+   "lane_dev_max": 0.928,
+   "lane_dev_mean": 0.022,
+   "loc_err_max": 0.282,
+   "loc_err_mean": 0.076,
+   "max_decel": 5.51,
+   "min_ped_distance": 2.79,
+   "min_ttc": 1.32,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.14,
+    "car_count": 54.0
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 0.97,
+   "rss_violation_time": 0.63,
+   "scenario": "road_works",
+   "seed": 25651,
+   "state_time": {
+    "CRUISE": 22.5,
+    "EMERGENCY_BRAKE": 1.9,
+    "FOLLOW": 0.2,
+    "LANE_CHANGE": 3.4,
+    "STOP_AT_LIGHT": 79.3,
+    "WAIT": 3.2
+   },
+   "tag": "sample",
+   "time": 110.52,
+   "ttc_critical_time": 1.12
+  },
+  {
+   "actor_min_distance": 3.05,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=9.1 cut in 9.1 m ahead at 24.6 m/s (ego 15.0)"
+   ],
+   "failures": [],
+   "gnss_rejected": 14.0,
+   "hard_brakes": 1,
+   "jerk_max": 14.46,
+   "jerk_rms": 2.21,
+   "lane_dev_max": 0.208,
+   "lane_dev_mean": 0.004,
+   "loc_err_max": 0.573,
+   "loc_err_mean": 0.363,
+   "max_decel": 6.47,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.19,
+    "car_count": 80.0,
+    "cut_gap": 9.06,
+    "cutter_factor": 1.11,
+    "slow": 0.87
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "cut_in",
+   "seed": 90376,
+   "state_time": {
+    "CRUISE": 31.1,
+    "EMERGENCY_BRAKE": 0.1,
+    "FOLLOW": 4.9
+   },
+   "tag": "sample",
+   "time": 36.25,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 5.1,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.2,
+   "events": [
+    "t=5.2 red-light runner 3 m out at 15.9 m/s"
+   ],
+   "failures": [],
+   "gnss_rejected": 2.0,
+   "hard_brakes": 0,
+   "jerk_max": 8.77,
+   "jerk_rms": 1.55,
+   "lane_dev_max": 0.27,
+   "lane_dev_mean": 0.001,
+   "loc_err_max": 0.291,
+   "loc_err_mean": 0.167,
+   "max_decel": 2.54,
+   "min_ped_distance": 12.75,
+   "min_ttc": 17.78,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.12,
+    "car_count": 42.0,
+    "dt": 1.03,
+    "runner_speed": 15.94
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.97,
+   "rss_violation_time": 0.0,
+   "scenario": "red_runner",
+   "seed": 81672,
+   "state_time": {
+    "CRUISE": 15.8,
+    "EMERGENCY_BRAKE": 0.1,
+    "FOLLOW": 0.6
+   },
+   "tag": "sample",
+   "time": 16.48,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 5.2,
+   "case": -1,
+   "collisions": 0,
+   "distance": 69.0,
+   "events": [],
+   "failures": [
+    "did not reach goal"
+   ],
+   "gnss_rejected": 7.0,
+   "hard_brakes": 0,
+   "jerk_max": 7.47,
+   "jerk_rms": 2.68,
+   "lane_dev_max": 0.171,
+   "lane_dev_mean": 0.019,
+   "loc_err_max": 0.355,
+   "loc_err_mean": 0.058,
+   "max_decel": 3.7,
+   "min_ped_distance": 12.62,
+   "min_ttc": 1.78,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.48,
+    "car_count": 37.0,
+    "stall_at": 35.99
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": false,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.09,
+   "rss_violation_time": 0.0,
+   "scenario": "stalled_car",
+   "seed": 9553,
+   "state_time": {
+    "CRUISE": 5.8,
+    "EMERGENCY_BRAKE": 1.0,
+    "FOLLOW": 83.2
+   },
+   "tag": "sample",
+   "time": 90.02,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.9,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 36.0,
+   "hard_brakes": 0,
+   "jerk_max": 13.37,
+   "jerk_rms": 2.56,
+   "lane_dev_max": 0.278,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 1.329,
+   "loc_err_mean": 0.263,
+   "max_decel": 3.62,
+   "min_ped_distance": 12.75,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.19,
+    "car_count": 37.0,
+    "green_left": 4.91
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "red_light",
+   "seed": 94399,
+   "state_time": {
+    "CRUISE": 16.5,
+    "EMERGENCY_BRAKE": 0.4,
+    "FOLLOW": 0.3,
+    "STOP_AT_LIGHT": 41.5
+   },
+   "tag": "sample",
+   "time": 58.75,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 155.1,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 3.0,
+   "hard_brakes": 1,
+   "jerk_max": 7.81,
+   "jerk_rms": 2.11,
+   "lane_dev_max": 0.669,
+   "lane_dev_mean": 0.097,
+   "loc_err_max": 0.306,
+   "loc_err_mean": 0.163,
+   "max_decel": 5.75,
+   "min_ped_distance": 8.75,
+   "min_ttc": 4.19,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.18,
+    "car_count": 39.0,
+    "npc_shift": -5.33
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 4.38,
+   "rss_violation_time": 0.0,
+   "scenario": "roundabout",
+   "seed": 43470,
+   "state_time": {
+    "CRUISE": 23.3,
+    "FOLLOW": 0.1,
+    "WAIT": 0.0,
+    "YIELD": 11.1
+   },
+   "tag": "sample",
+   "time": 34.45,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 3.05,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=9.5 cut in 11.9 m ahead at 24.9 m/s (ego 15.8)"
+   ],
+   "failures": [],
+   "gnss_rejected": 1.0,
+   "hard_brakes": 2,
+   "jerk_max": 15.09,
+   "jerk_rms": 2.9,
+   "lane_dev_max": 0.284,
+   "lane_dev_mean": 0.004,
+   "loc_err_max": 0.233,
+   "loc_err_mean": 0.074,
+   "max_decel": 6.56,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.28,
+    "car_count": 49.0,
+    "cut_gap": 11.83,
+    "cutter_factor": 1.06,
+    "slow": 0.99
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 7.53,
+   "rss_violation_time": 0.0,
+   "scenario": "cut_in",
+   "seed": 64655,
+   "state_time": {
+    "CRUISE": 32.5,
+    "EMERGENCY_BRAKE": 0.8,
+    "FOLLOW": 3.9
+   },
+   "tag": "sample",
+   "time": 37.17,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 6.3,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.2,
+   "events": [
+    "t=3.3 red-light runner 3 m out at 12.0 m/s"
+   ],
+   "failures": [],
+   "gnss_rejected": 1.0,
+   "hard_brakes": 1,
+   "jerk_max": 13.67,
+   "jerk_rms": 2.8,
+   "lane_dev_max": 0.202,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.33,
+   "loc_err_mean": 0.073,
+   "max_decel": 4.15,
+   "min_ped_distance": 12.75,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.36,
+    "car_count": 60.0,
+    "dt": 0.49,
+    "runner_speed": 11.97
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.94,
+   "rss_violation_time": 0.0,
+   "scenario": "red_runner",
+   "seed": 516,
+   "state_time": {
+    "CRUISE": 13.7,
+    "EMERGENCY_BRAKE": 1.2,
+    "FOLLOW": 5.3
+   },
+   "tag": "sample",
+   "time": 20.27,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 5.36,
+   "case": -1,
+   "collisions": 0,
+   "distance": 85.4,
+   "events": [],
+   "failures": [
+    "did not reach goal"
+   ],
+   "gnss_rejected": 8.0,
+   "hard_brakes": 0,
+   "jerk_max": 12.44,
+   "jerk_rms": 2.17,
+   "lane_dev_max": 0.244,
+   "lane_dev_mean": 0.016,
+   "loc_err_max": 0.253,
+   "loc_err_mean": 0.051,
+   "max_decel": 3.33,
+   "min_ped_distance": 12.59,
+   "min_ttc": 1.84,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.27,
+    "car_count": 55.0,
+    "stall_at": 52.51
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": false,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.12,
+   "rss_violation_time": 0.0,
+   "scenario": "stalled_car",
+   "seed": 49140,
+   "state_time": {
+    "CRUISE": 8.0,
+    "EMERGENCY_BRAKE": 0.8,
+    "FOLLOW": 81.2
+   },
+   "tag": "sample",
+   "time": 90.02,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.8,
+   "events": [
+    "t=3.9 pedestrian steps out"
+   ],
+   "failures": [],
+   "gnss_rejected": 4.0,
+   "hard_brakes": 0,
+   "jerk_max": 11.66,
+   "jerk_rms": 2.55,
+   "lane_dev_max": 0.228,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.271,
+   "loc_err_mean": 0.109,
+   "max_decel": 2.81,
+   "min_ped_distance": 3.38,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.44,
+    "car_count": 30.0,
+    "ped_speed": 2.0,
+    "trigger": 29.49
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "jaywalker",
+   "seed": 19316,
+   "state_time": {
+    "CRUISE": 14.2,
+    "EMERGENCY_BRAKE": 3.6,
+    "STOP_AT_LIGHT": 30.4,
+    "WAIT": 5.2
+   },
+   "tag": "sample",
+   "time": 53.37,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 155.2,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 5.0,
+   "hard_brakes": 0,
+   "jerk_max": 8.31,
+   "jerk_rms": 1.86,
+   "lane_dev_max": 0.66,
+   "lane_dev_mean": 0.077,
+   "loc_err_max": 0.227,
+   "loc_err_mean": 0.126,
+   "max_decel": 3.63,
+   "min_ped_distance": 6.33,
+   "min_ttc": 4.94,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.06,
+    "car_count": 51.0,
+    "npc_shift": -1.07
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 5.21,
+   "rss_violation_time": 0.0,
+   "scenario": "roundabout",
+   "seed": 61113,
+   "state_time": {
+    "CRUISE": 23.6,
+    "EMERGENCY_BRAKE": 0.1,
+    "FOLLOW": 0.2,
+    "WAIT": 0.1,
+    "YIELD": 15.3
+   },
+   "tag": "sample",
+   "time": 39.32,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 3.05,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=9.5 cut in 13.0 m ahead at 25.7 m/s (ego 16.1)"
+   ],
+   "failures": [],
+   "gnss_rejected": 5.0,
+   "hard_brakes": 1,
+   "jerk_max": 14.59,
+   "jerk_rms": 2.09,
+   "lane_dev_max": 0.21,
+   "lane_dev_mean": 0.004,
+   "loc_err_max": 0.307,
+   "loc_err_mean": 0.197,
+   "max_decel": 5.95,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.22,
+    "car_count": 36.0,
+    "cut_gap": 12.96,
+    "cutter_factor": 1.15,
+    "slow": 0.73
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 8.42,
+   "rss_violation_time": 0.0,
+   "scenario": "cut_in",
+   "seed": 34898,
+   "state_time": {
+    "CRUISE": 28.1,
+    "EMERGENCY_BRAKE": 0.1,
+    "FOLLOW": 6.9
+   },
+   "tag": "sample",
+   "time": 35.1,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 5.48,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.2,
+   "events": [
+    "t=3.0 red-light runner 3 m out at 12.7 m/s"
+   ],
+   "failures": [],
+   "gnss_rejected": 0.0,
+   "hard_brakes": 1,
+   "jerk_max": 11.72,
+   "jerk_rms": 2.09,
+   "lane_dev_max": 0.27,
+   "lane_dev_mean": 0.001,
+   "loc_err_max": 0.201,
+   "loc_err_mean": 0.082,
+   "max_decel": 5.17,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.24,
+    "car_count": 48.0,
+    "dt": -0.04,
+    "runner_speed": 12.74
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 2.2,
+   "rss_violation_time": 0.0,
+   "scenario": "red_runner",
+   "seed": 55608,
+   "state_time": {
+    "CRUISE": 14.3,
+    "EMERGENCY_BRAKE": 1.5,
+    "FOLLOW": 3.7
+   },
+   "tag": "sample",
+   "time": 19.53,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.2,
+   "events": [
+    "t=5.0 pedestrian steps out"
+   ],
+   "failures": [],
+   "gnss_rejected": 1.0,
+   "hard_brakes": 0,
+   "jerk_max": 7.99,
+   "jerk_rms": 1.78,
+   "lane_dev_max": 0.229,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.353,
+   "loc_err_mean": 0.198,
+   "max_decel": 2.97,
+   "min_ped_distance": 3.07,
+   "min_ttc": 8.14,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.34,
+    "car_count": 69.0,
+    "ped_speed": 1.29,
+    "trigger": 21.09
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "jaywalker",
+   "seed": 55016,
+   "state_time": {
+    "CRUISE": 17.3,
+    "EMERGENCY_BRAKE": 2.4,
+    "FOLLOW": 0.1,
+    "STOP_AT_LIGHT": 0.4,
+    "WAIT": 2.8
+   },
+   "tag": "sample",
+   "time": 23.12,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 155.1,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 1.0,
+   "hard_brakes": 0,
+   "jerk_max": 5.7,
+   "jerk_rms": 1.68,
+   "lane_dev_max": 0.659,
+   "lane_dev_mean": 0.091,
+   "loc_err_max": 0.299,
+   "loc_err_mean": 0.175,
+   "max_decel": 2.74,
+   "min_ped_distance": 8.81,
+   "min_ttc": 3.99,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.09,
+    "car_count": 55.0,
+    "npc_shift": -4.56
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 3.75,
+   "rss_violation_time": 0.0,
+   "scenario": "roundabout",
+   "seed": 73637,
+   "state_time": {
+    "CRUISE": 22.7,
+    "EMERGENCY_BRAKE": 0.0,
+    "FOLLOW": 0.0,
+    "YIELD": 9.3
+   },
+   "tag": "sample",
+   "time": 32.13,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 3.05,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=8.7 cut in 5.3 m ahead at 23.8 m/s (ego 14.8)"
+   ],
+   "failures": [],
+   "gnss_rejected": 84.0,
+   "hard_brakes": 1,
+   "jerk_max": 16.31,
+   "jerk_rms": 2.36,
+   "lane_dev_max": 0.2,
+   "lane_dev_mean": 0.004,
+   "loc_err_max": 1.66,
+   "loc_err_mean": 0.585,
+   "max_decel": 6.49,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.07,
+    "car_count": 57.0,
+    "cut_gap": 5.24,
+    "cutter_factor": 1.09,
+    "slow": 0.54
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 3.72,
+   "rss_violation_time": 0.0,
+   "scenario": "cut_in",
+   "seed": 34691,
+   "state_time": {
+    "CRUISE": 26.4,
+    "EMERGENCY_BRAKE": 0.2,
+    "FOLLOW": 10.2
+   },
+   "tag": "sample",
+   "time": 36.83,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 194.6,
+   "events": [
+    "t=8.1 pedestrian steps out"
+   ],
+   "failures": [],
+   "gnss_rejected": 7.0,
+   "hard_brakes": 1,
+   "jerk_max": 15.76,
+   "jerk_rms": 2.69,
+   "lane_dev_max": 0.241,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.209,
+   "loc_err_mean": 0.064,
+   "max_decel": 5.83,
+   "min_ped_distance": 3.85,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.14,
+    "car_count": 56.0,
+    "ped_speed": 2.93,
+    "trigger": 28.31
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "occluded_ped",
+   "seed": 72130,
+   "state_time": {
+    "CRUISE": 21.7,
+    "EMERGENCY_BRAKE": 1.7,
+    "FOLLOW": 0.3,
+    "STOP_AT_LIGHT": 30.3
+   },
+   "tag": "sample",
+   "time": 54.03,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.2,
+   "events": [
+    "t=4.4 pedestrian steps out"
+   ],
+   "failures": [],
+   "gnss_rejected": 6.0,
+   "hard_brakes": 0,
+   "jerk_max": 11.92,
+   "jerk_rms": 2.08,
+   "lane_dev_max": 0.213,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.194,
+   "loc_err_mean": 0.098,
+   "max_decel": 2.89,
+   "min_ped_distance": 2.99,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.43,
+    "car_count": 68.0,
+    "ped_speed": 1.26,
+    "trigger": 25.41
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "jaywalker",
+   "seed": 86752,
+   "state_time": {
+    "CRUISE": 17.3,
+    "EMERGENCY_BRAKE": 3.1,
+    "WAIT": 2.4
+   },
+   "tag": "sample",
+   "time": 22.82,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 155.3,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 2.0,
+   "hard_brakes": 0,
+   "jerk_max": 10.89,
+   "jerk_rms": 2.44,
+   "lane_dev_max": 0.67,
+   "lane_dev_mean": 0.093,
+   "loc_err_max": 0.366,
+   "loc_err_mean": 0.184,
+   "max_decel": 3.57,
+   "min_ped_distance": 8.74,
+   "min_ttc": 2.43,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.38,
+    "car_count": 76.0,
+    "npc_shift": 10.08
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.33,
+   "rss_violation_time": 0.0,
+   "scenario": "roundabout",
+   "seed": 50364,
+   "state_time": {
+    "CRUISE": 23.1,
+    "EMERGENCY_BRAKE": 0.4,
+    "FOLLOW": 0.5,
+    "WAIT": 0.0,
+    "YIELD": 10.3
+   },
+   "tag": "sample",
+   "time": 34.42,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 30.56,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=9.2 lead brakes at 5.5 m/s^2"
+   ],
+   "failures": [],
+   "gnss_rejected": 6.0,
+   "hard_brakes": 1,
+   "jerk_max": 15.1,
+   "jerk_rms": 2.2,
+   "lane_dev_max": 0.11,
+   "lane_dev_mean": 0.004,
+   "loc_err_max": 0.287,
+   "loc_err_mean": 0.133,
+   "max_decel": 4.2,
+   "min_ped_distance": -1.0,
+   "min_ttc": 3.42,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.2,
+    "car_count": 41.0,
+    "decel": 5.53,
+    "hold": 1.17,
+    "lead_factor": 0.79,
+    "trigger_time": 9.18
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 0.97,
+   "rss_violation_time": 0.68,
+   "scenario": "lead_brake",
+   "seed": 35416,
+   "state_time": {
+    "CRUISE": 19.3,
+    "EMERGENCY_BRAKE": 0.4,
+    "FOLLOW": 16.9
+   },
+   "tag": "sample",
+   "time": 36.67,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 194.6,
+   "events": [
+    "t=9.6 pedestrian steps out"
+   ],
+   "failures": [],
+   "gnss_rejected": 11.0,
+   "hard_brakes": 1,
+   "jerk_max": 17.53,
+   "jerk_rms": 2.54,
+   "lane_dev_max": 0.285,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.295,
+   "loc_err_mean": 0.127,
+   "max_decel": 5.7,
+   "min_ped_distance": 1.52,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.0,
+    "car_count": 40.0,
+    "ped_speed": 2.35,
+    "trigger": 10.06
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "occluded_ped",
+   "seed": 17971,
+   "state_time": {
+    "CRUISE": 21.8,
+    "EMERGENCY_BRAKE": 0.3,
+    "FOLLOW": 0.1,
+    "STOP_AT_LIGHT": 26.8
+   },
+   "tag": "sample",
+   "time": 49.07,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 128.3,
+   "events": [
+    "t=3.7 pedestrian steps out"
+   ],
+   "failures": [],
+   "gnss_rejected": 7.0,
+   "hard_brakes": 0,
+   "jerk_max": 11.87,
+   "jerk_rms": 2.07,
+   "lane_dev_max": 0.294,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.222,
+   "loc_err_mean": 0.095,
+   "max_decel": 2.88,
+   "min_ped_distance": 4.68,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.29,
+    "car_count": 33.0,
+    "ped_speed": 2.56,
+    "trigger": 30.99
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "jaywalker",
+   "seed": 87411,
+   "state_time": {
+    "CRUISE": 15.0,
+    "EMERGENCY_BRAKE": 1.2,
+    "STOP_AT_LIGHT": 11.2,
+    "WAIT": 1.4
+   },
+   "tag": "sample",
+   "time": 28.75,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 463.2,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 19.0,
+   "hard_brakes": 1,
+   "jerk_max": 19.79,
+   "jerk_rms": 3.03,
+   "lane_dev_max": 0.34,
+   "lane_dev_mean": 0.025,
+   "loc_err_max": 0.593,
+   "loc_err_mean": 0.399,
+   "max_decel": 4.8,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.39,
+    "car_count": 49.0,
+    "npc_spacing": 24.25,
+    "npc_start": 19.86
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 21.97,
+   "rss_violation_time": 0.0,
+   "scenario": "highway_merge",
+   "seed": 58254,
+   "state_time": {
+    "CRUISE": 38.4,
+    "EMERGENCY_BRAKE": 1.0,
+    "FOLLOW": 0.9,
+    "YIELD": 3.3
+   },
+   "tag": "sample",
+   "time": 43.68,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 33.23,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=9.4 lead brakes at 8.1 m/s^2"
+   ],
+   "failures": [],
+   "gnss_rejected": 54.0,
+   "hard_brakes": 0,
+   "jerk_max": 13.63,
+   "jerk_rms": 2.28,
+   "lane_dev_max": 0.223,
+   "lane_dev_mean": 0.004,
+   "loc_err_max": 0.924,
+   "loc_err_mean": 0.569,
+   "max_decel": 3.73,
+   "min_ped_distance": -1.0,
+   "min_ttc": 4.49,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.31,
+    "car_count": 47.0,
+    "decel": 8.13,
+    "hold": 1.44,
+    "lead_factor": 0.95,
+    "trigger_time": 9.4
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.07,
+   "rss_violation_time": 0.0,
+   "scenario": "lead_brake",
+   "seed": 79407,
+   "state_time": {
+    "CRUISE": 20.3,
+    "EMERGENCY_BRAKE": 0.7,
+    "FOLLOW": 14.2
+   },
+   "tag": "sample",
+   "time": 35.17,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 194.3,
+   "events": [
+    "t=9.2 pedestrian steps out"
+   ],
+   "failures": [
+    "pedestrian too close (0.02 m)"
+   ],
+   "gnss_rejected": 11.0,
+   "hard_brakes": 1,
+   "jerk_max": 18.54,
+   "jerk_rms": 2.6,
+   "lane_dev_max": 0.258,
+   "lane_dev_mean": 0.001,
+   "loc_err_max": 0.525,
+   "loc_err_mean": 0.333,
+   "max_decel": 5.93,
+   "min_ped_distance": 0.02,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.45,
+    "car_count": 54.0,
+    "ped_speed": 2.75,
+    "trigger": 15.03
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -1.0,
+   "rss_violation_time": 0.0,
+   "scenario": "occluded_ped",
+   "seed": 9514,
+   "state_time": {
+    "CRUISE": 21.6,
+    "EMERGENCY_BRAKE": 0.6,
+    "FOLLOW": 0.1,
+    "STOP_AT_LIGHT": 10.2
+   },
+   "tag": "sample",
+   "time": 32.5,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 216.9,
+   "events": [],
+   "failures": [],
+   "gnss_rejected": 4.0,
+   "hard_brakes": 0,
+   "jerk_max": 16.13,
+   "jerk_rms": 2.6,
+   "lane_dev_max": 0.418,
+   "lane_dev_mean": 0.04,
+   "loc_err_max": 0.401,
+   "loc_err_mean": 0.191,
+   "max_decel": 2.89,
+   "min_ped_distance": 4.31,
+   "min_ttc": 2.95,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.18,
+    "car_count": 33.0
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.75,
+   "rss_violation_time": 0.0,
+   "scenario": "road_works",
+   "seed": 33026,
+   "state_time": {
+    "CRUISE": 17.6,
+    "EMERGENCY_BRAKE": 1.0,
+    "FOLLOW": 0.0,
+    "LANE_CHANGE": 2.5,
+    "STOP_AT_LIGHT": 16.4,
+    "WAIT": 4.1
+   },
+   "tag": "sample",
+   "time": 41.6,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 1,
+   "distance": 463.3,
+   "events": [],
+   "failures": [
+    "1 collision(s)",
+    "lane deviation 1.92 m"
+   ],
+   "gnss_rejected": 8.0,
+   "hard_brakes": 3,
+   "jerk_max": 1466.46,
+   "jerk_rms": 29.38,
+   "lane_dev_max": 1.919,
+   "lane_dev_mean": 0.094,
+   "loc_err_max": 0.564,
+   "loc_err_mean": 0.243,
+   "max_decel": 6.72,
+   "min_ped_distance": -1.0,
+   "min_ttc": -1.0,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.15,
+    "car_count": 30.0,
+    "npc_spacing": 30.07,
+    "npc_start": 34.88
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": -0.25,
+   "rss_violation_time": 1.0,
+   "scenario": "highway_merge",
+   "seed": 35184,
+   "state_time": {
+    "CRUISE": 37.9,
+    "EMERGENCY_BRAKE": 0.6,
+    "FOLLOW": 5.0,
+    "YIELD": 1.3
+   },
+   "tag": "sample",
+   "time": 44.8,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": 29.58,
+   "case": -1,
+   "collisions": 0,
+   "distance": 450.2,
+   "events": [
+    "t=9.0 lead brakes at 7.4 m/s^2"
+   ],
+   "failures": [],
+   "gnss_rejected": 6.0,
+   "hard_brakes": 1,
+   "jerk_max": 18.01,
+   "jerk_rms": 2.76,
+   "lane_dev_max": 0.233,
+   "lane_dev_mean": 0.003,
+   "loc_err_max": 0.301,
+   "loc_err_mean": 0.144,
+   "max_decel": 4.92,
+   "min_ped_distance": -1.0,
+   "min_ttc": 3.51,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.1,
+    "car_count": 79.0,
+    "decel": 7.39,
+    "hold": 1.14,
+    "lead_factor": 0.99,
+    "trigger_time": 9.01
+   },
+   "passed": true,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.06,
+   "rss_violation_time": 0.0,
+   "scenario": "lead_brake",
+   "seed": 75598,
+   "state_time": {
+    "CRUISE": 20.0,
+    "EMERGENCY_BRAKE": 0.9,
+    "FOLLOW": 16.9
+   },
+   "tag": "sample",
+   "time": 37.88,
+   "ttc_critical_time": 0.0
+  },
+  {
+   "actor_min_distance": -1.0,
+   "case": -1,
+   "collisions": 0,
+   "distance": 194.6,
+   "events": [
+    "t=8.8 pedestrian steps out"
+   ],
+   "failures": [
+    "pedestrian too close (0.97 m)"
+   ],
+   "gnss_rejected": 8.0,
+   "hard_brakes": 1,
+   "jerk_max": 17.01,
+   "jerk_rms": 2.54,
+   "lane_dev_max": 0.295,
+   "lane_dev_mean": 0.0,
+   "loc_err_max": 0.256,
+   "loc_err_mean": 0.1,
+   "max_decel": 6.12,
+   "min_ped_distance": 0.97,
+   "min_ttc": 1.45,
+   "mota": -1.0,
+   "params": {
+    "aggressive_share": 0.34,
+    "car_count": 32.0,
+    "ped_speed": 1.54,
+    "trigger": 20.06
+   },
+   "passed": false,
+   "perc_fn": 0.0,
+   "perc_fp": 0.0,
+   "perc_idsw": 0.0,
+   "perc_pos_rmse": -1.0,
+   "perc_vel_rmse": -1.0,
+   "policy": "rules",
+   "reached_goal": true,
+   "red_light_violations": 0,
+   "route_replans": 1,
+   "rss_min_ratio": 1.01,
+   "rss_violation_time": 0.0,
+   "scenario": "occluded_ped",
+   "seed": 38221,
+   "state_time": {
+    "CRUISE": 14.8,
+    "EMERGENCY_BRAKE": 0.9,
+    "FOLLOW": 35.9
+   },
+   "tag": "sample",
+   "time": 51.6,
+   "ttc_critical_time": 0.38
+  }
+ ]
+}

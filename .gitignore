@@ -7,3 +7,9 @@
 
 # Blender backups
 *.blend1
+
+# Simulator output that is regenerated, not reviewed
+results/replays/
+results/policy_data/
+results/cases_results.json
+ci_results/
