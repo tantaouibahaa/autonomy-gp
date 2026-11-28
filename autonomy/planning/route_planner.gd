@@ -10,6 +10,8 @@ extends RefCounted
 ## Heuristic: straight-line distance to the goal, which never overestimates.
 
 const LANE_CHANGE_COST := 30.0
+## A lane change needs this much of both lanes left after it starts, m.
+const CHANGE_ROOM := 25.0
 
 var network: TrafficNetwork
 var _preds := {} # RoadLane -> Array[RoadLane]
@@ -62,10 +64,12 @@ func plan(start_lane: RoadLane, start_offset: float, goal_lane: RoadLane, goal_o
 		var edges := []
 		for s in network.npc_successors(lane):
 			edges.append({lane = s.lane, entry = s.offset, cost = rest, kind = "next"})
-		if can_change_on(lane):
+		if can_change_on(lane) and rest > CHANGE_ROOM:
 			for n in network.neighbours(lane):
 				var off: float = n.lane.curve.get_closest_offset(
 						n.lane.to_local(network.sample(lane, entry[lane])[0]))
+				if network.lane_length(n.lane) - off < CHANGE_ROOM and n.lane != goal_lane:
+					continue
 				edges.append({lane = n.lane, entry = off, cost = LANE_CHANGE_COST, kind = "change"})
 		for e in edges:
 			if e.lane in closed:

@@ -7,7 +7,7 @@ extends RefCounted
 
 var wheelbase := 1.98
 var gain := 0.45 # lookahead seconds
-var min_lookahead := 5.0
+var min_lookahead := 3.5
 var max_lookahead := 18.0
 
 ## Last target point, for debug drawing.

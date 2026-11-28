@@ -95,6 +95,19 @@ static func _overlap(net: TrafficNetwork, lane: RoadLane, others: Array) -> floa
 	return back
 
 
+## Shift every point sideways by `offsets[i]` meters (+ = left), e.g. the
+## Frenet planner's nudge, and refresh the directions.
+func apply_offsets(offsets: PackedFloat32Array) -> void:
+	var any := false
+	for i in mini(offsets.size(), pts.size()):
+		if offsets[i] != 0.0:
+			any = true
+			var d := dirs[i]
+			pts[i] += Vector3(d.z, 0.0, -d.x) * offsets[i]
+	if any:
+		_fix_dirs()
+
+
 func _fix_dirs() -> void:
 	# Lane-change blends bend the path, so take directions from the points.
 	for i in pts.size():

@@ -16,6 +16,14 @@ extends RefCounted
 ##   LANE_CHANGE      blending into a neighbour lane
 ##   WAIT             stopped behind a static obstacle we can't get around yet
 ##   ARRIVED          goal reached
+##
+## Vehicles are predicted with Prediction (lane-following, lane-change and
+## kinematic hypotheses), so a car drifting into our lane is followed before
+## it is in it. A vehicle that has stood still for STALL_TIME with no light or
+## queue to explain it is treated as broken down (an obstacle to pass).
+## Car-sized things standing beside our lane hide whatever is behind them:
+## in town the car slows to OCCLUSION_SPEED passing them, so that a pedestrian
+## stepping out from behind can still be stopped for.
 
 enum State { IDLE, CRUISE, FOLLOW, STOP_AT_LIGHT, YIELD, EMERGENCY_BRAKE, LANE_CHANGE, WAIT, ARRIVED }
 
@@ -29,6 +37,10 @@ var comfort_decel := 2.2
 var yellow_max_decel := 4.0
 var emergency_threshold := 3.5
 var static_gap := 2.5
+## How far short of a stop line to aim, m (covers the pose estimate's error).
+var stop_line_margin := 1.0
+## Room left behind a broken-down (or suspiciously stopped) vehicle, m.
+var pass_gap := 6.0
 var ped_gap := 4.0
 var time_gap := 1.3
 var min_gap := 3.0
@@ -37,6 +49,18 @@ var limit_factor := 0.96
 ## Seconds of look-ahead for crossing pedestrians and vehicles.
 var ped_horizon := 2.5
 var vehicle_horizon := 1.5
+## Speed (m/s) past the leading edge of a parked car or other occluder beside
+## our lane, on roads up to OCCLUSION_MAX_LIMIT.
+var occlusion_speed := 4.5
+var occlusion_enabled := true
+var kerb_speed := 6.0
+const OCCLUSION_MAX_LIMIT := 16.7
+const OCCLUSION_BAND := 2.6
+## Pedestrians standing within this of our corridor get a slow pass, at kerb_speed.
+const KERB_BAND := 4.5
+const STALL_TIME := 5.0
+## Hypotheses below this probability don't constrain the speed.
+const MIN_HYP_PROB := 0.25
 
 var state: int = State.IDLE
 var reason := ""
@@ -48,10 +72,14 @@ var target_speed := 0.0
 ## Deceleration the binding constraint needs, m/s^2 (0 if none).
 var required_decel := 0.0
 var lane_change_request := "" # "", "route", "obstacle", "overtake"
+## This frame's speed constraints and the curve/limit speed, for the learned policy.
+var constraints: Array = []
+var cruise_speed := 0.0
 ## Change lanes to pass vehicles slower than we want to go (race mode).
 var overtake := false
 
 var planner: RoutePlanner
+var prediction: Prediction
 var _upstream_cache := {}
 ## Seconds to keep yielding at a merge after the last conflict seen.
 var _merge_hold := 0.0
@@ -93,7 +121,8 @@ func decide(pos: Vector3, fwd: Vector3, v: float, path: RefPath, objects: Dictio
 				if light.is_empty():
 					light = {state = obs.state, distance = ev.s, visible = obs.visible}
 				if _must_stop_for_light(obs.state, ev.s, v):
-					cons.append({s = ev.s - 0.4, v_end = 0.0, kind = "light", label = "signal"})
+					# A metre short of the line: room for the localization error.
+					cons.append({s = ev.s - stop_line_margin, v_end = 0.0, kind = "light", label = "signal"})
 			"yield":
 				if ev.s > -0.5 and ev.s < 30.0 and _yield_conflict(ev, path, objects):
 					cons.append({s = ev.s - 1.0, v_end = 0.0, kind = "yield", label = "roundabout"})
@@ -120,32 +149,59 @@ func decide(pos: Vector3, fwd: Vector3, v: float, path: RefPath, objects: Dictio
 			continue
 		var hit := _closest_in_corridor(o, pos, fwd, path, corridor)
 		var predicted := false
-		if hit.is_empty() and (o.cls == "pedestrian" or o.cls == "vehicle"):
+		var v_obj := 0.0
+		if hit.is_empty() and o.cls == "pedestrian":
 			hit = _predict_entry(o, path, corridor, v)
 			predicted = not hit.is_empty()
+		elif hit.is_empty() and o.cls == "vehicle":
+			hit = _predict_vehicle(o, path, corridor, v) if prediction else _predict_entry(o, path, corridor, v)
+			predicted = not hit.is_empty()
+			v_obj = hit.get("v_along", 0.0)
 		if hit.is_empty():
 			continue
 		var along: float = hit.s
-		var v_obj := 0.0
 		if o.cls == "vehicle" and not predicted:
 			var d: Vector3 = path.dirs[hit.index]
 			v_obj = maxf(o.vel.dot(d), 0.0)
 			if v_obj < 0.5:
 				v_obj = 0.0
+		var cls: String = o.cls
+		if cls == "vehicle" and not predicted and _stalled(o, along, path):
+			o.stalled = true
+			cls = "obstacle" # broken down: pass it like any obstacle
 		var gap := min_gap
-		match o.cls:
+		match cls:
 			"pedestrian":
 				gap = ped_gap
 			"obstacle":
 				gap = static_gap
 			_:
 				gap = min_gap + time_gap * v_obj
-		var c := {s = along - half_length - gap, v_end = v_obj, kind = o.cls,
-				label = o.cls + (" (crossing)" if predicted else ""), obj = o, dist = along - half_length}
+		# Standing still with no light or queue to explain it: keep enough room
+		# to pull out round it if it turns out to have broken down.
+		if (o.get("stalled", false) or (cls == "vehicle" and not predicted and o.vel.length() < 1.0 \
+				and o.age > 0.5 and _unexplained_stop(along, path))):
+			gap = maxf(gap, pass_gap)
+		var label: String = cls + (" (predicted)" if predicted else "")
+		if o.get("stalled", false):
+			label = "stalled vehicle"
+		var c := {s = along - half_length - gap, v_end = v_obj, kind = cls,
+				label = label, obj = o, dist = along - half_length}
 		cons.append(c)
-		if o.cls == "obstacle" and along < 60.0 and (obstacle_ahead.is_empty() or along < obstacle_ahead.dist):
+		if cls == "obstacle" and along < 60.0 and (obstacle_ahead.is_empty() or along < obstacle_ahead.dist):
 			obstacle_ahead = c
 
+	# 3b. Occlusions: car-sized things standing just beside our lane.
+	var occ := _occlusion(objects, path, corridor, loc) if occlusion_enabled else {}
+	if not occ.is_empty():
+		cons.append(occ)
+	# 3c. Someone standing at the kerb right beside our lane may step out.
+	var kerb := _kerb_caution(objects, path, corridor, loc)
+	if not kerb.is_empty():
+		cons.append(kerb)
+
+	constraints = cons
+	cruise_speed = cruise
 	# 4. Pick the binding constraint.
 	target_speed = cruise
 	var binding := {}
@@ -171,8 +227,7 @@ func decide(pos: Vector3, fwd: Vector3, v: float, path: RefPath, objects: Dictio
 	elif overtake and binding.get("kind", "") == "vehicle" and binding.dist < 60.0 \
 			and binding.v_end < cruise - 3.0:
 		lane_change_request = "overtake"
-	elif loc.next_step().get("kind", "") == "change" \
-			and loc.network.lane_length(loc.lane()) - loc.offset < maxf(45.0, v * 4.0):
+	elif loc.next_step().get("kind", "") == "change" and _change_deadline(loc) < maxf(45.0, v * 4.0):
 		# Get into the lane the route needs, but not earlier than necessary.
 		lane_change_request = "route"
 
@@ -208,9 +263,20 @@ func decide(pos: Vector3, fwd: Vector3, v: float, path: RefPath, objects: Dictio
 				state = State.EMERGENCY_BRAKE if required_decel > comfort_decel else State.WAIT
 			"obstacle", "end":
 				state = State.WAIT if v < 3.0 else State.CRUISE
+			"occlusion":
+				state = State.CRUISE
 			_:
 				state = State.CRUISE
 	reason = binding.get("label", "speed limit")
+
+
+## Meters left to make the route's next lane change: to the end of this lane,
+## or, when the lane we change into holds the goal, to a little before it.
+func _change_deadline(loc: Localizer) -> float:
+	var end := loc.network.lane_length(loc.lane())
+	if loc.idx + 2 == loc.route.size():
+		end = minf(end, loc.goal_offset - 25.0)
+	return end - loc.offset
 
 
 func _must_stop_for_light(light_state: int, d: float, v: float) -> bool:
@@ -242,6 +308,124 @@ func _closest_in_corridor(o: Dictionary, pos: Vector3, fwd: Vector3, path: RefPa
 		if best.is_empty() or pr.s < best.s:
 			best = pr
 	return best
+
+
+## A vehicle standing still for STALL_TIME `along` m ahead with no reason to:
+## no signal, yield or merge point between us and just past it.
+func _stalled(o: Dictionary, along: float, path: RefPath) -> bool:
+	if o.get("stalled", false):
+		return true
+	if o.get("still_time", 0.0) < STALL_TIME:
+		return false
+	return _unexplained_stop(along, path)
+
+
+## No signal, yield or merge point between us and a little past `along`:
+## nothing that would make a car stand there in a queue.
+func _unexplained_stop(along: float, path: RefPath) -> bool:
+	for ev in path.events:
+		if ev.kind in ["signal", "yield", "merge"] and ev.s > -1.0 and ev.s < along + 40.0:
+			return false
+	return true
+
+
+## The first time a likely predicted trajectory of `o` comes within our
+## corridor (widened by its half width and uncertainty) at a place and time
+## we could meet it: {s, index, lateral, v_along (its speed along our path
+## there)} or {}.
+func _predict_vehicle(o: Dictionary, path: RefPath, corridor: float, ego_v: float) -> Dictionary:
+	if o.age < 0.2 or o.vel.length() < 1.0:
+		return {}
+	# Traffic behind us is its business, not ours (it sees us).
+	var now := path.project(o.pos)
+	if now.is_empty() or now.s < -half_length - 1.0:
+		return {}
+	if now.s < 1.0 and now.lateral < corridor + 1.0:
+		return {}
+	var best := {}
+	for h in prediction.of(o.id):
+		if h.prob < MIN_HYP_PROB:
+			continue
+		var pts: PackedVector3Array = h.pts
+		for k in range(1, pts.size()):
+			var t := k * Prediction.DT
+			var pr := path.project(pts[k])
+			if pr.is_empty() or pr.s < 0.5 or pr.s > path.length - 1.0:
+				continue # behind us or past the path: projections there are meaningless
+			if pr.lateral > corridor + 0.95 + 0.5 * h.sigma[k]:
+				continue
+			# Where we'll be by then, roughly: only a conflict if we could meet.
+			if pr.s > ego_v * (t + 1.5) + 8.0:
+				break
+			var d: Vector3 = path.dirs[pr.index]
+			var v_along := maxf((pts[mini(k + 1, pts.size() - 1)] - pts[k - 1]).dot(d) / (2.0 * Prediction.DT), 0.0)
+			if v_along > ego_v + 1.0 and pr.s > ego_v * t:
+				break # it gets there ahead of us and pulls away
+			var hit := {s = pr.s, index = pr.index, lateral = pr.lateral, v_along = v_along if v_along > 3.0 else 0.0}
+			# Keep the most restrictive (nearest) entry.
+			if best.is_empty() or hit.s < best.s:
+				best = hit
+			break
+	return best
+
+
+## Slow-down constraint for the nearest occluder beside our lane ahead, or {}.
+func _occlusion(objects: Dictionary, path: RefPath, corridor: float, loc: Localizer) -> Dictionary:
+	if loc.network.speed_limit(loc.lane()) > OCCLUSION_MAX_LIMIT:
+		return {}
+	var best := {}
+	for id in objects:
+		var o: Dictionary = objects[id]
+		if not (o.cls == "obstacle" or (o.cls == "vehicle" and o.vel.length() < 0.5)):
+			continue
+		# Seen from behind, a parked car shows only its 1.9 m rear: anything
+		# wider than a cone or post can hide someone.
+		if o.points.size() < 3 or _extent(o.points) < 1.5:
+			continue
+		var s_min := INF
+		var lat_min := INF
+		for p in o.points:
+			var pr := path.project(p, 0.0, 45.0)
+			if pr.is_empty():
+				continue
+			s_min = minf(s_min, pr.s)
+			lat_min = minf(lat_min, pr.lateral)
+		if s_min == INF or lat_min < corridor or lat_min > corridor + OCCLUSION_BAND or s_min < 1.0:
+			continue
+		var c := {s = s_min - half_length - 0.5, v_end = occlusion_speed, kind = "occlusion",
+				label = "occluded area", obj = o, dist = s_min - half_length}
+		if best.is_empty() or c.s < best.s:
+			best = c
+	return best
+
+
+## Slow-down for the nearest pedestrian standing (or dawdling) within
+## KERB_BAND of our corridor ahead, in town: or {}.
+func _kerb_caution(objects: Dictionary, path: RefPath, corridor: float, loc: Localizer) -> Dictionary:
+	if loc.network.speed_limit(loc.lane()) > OCCLUSION_MAX_LIMIT:
+		return {}
+	var best := {}
+	for id in objects:
+		var o: Dictionary = objects[id]
+		if o.cls != "pedestrian" or o.vel.length() > 0.6:
+			continue
+		var pr := path.project(o.pos, 0.0, 50.0)
+		if pr.is_empty() or pr.s < 2.0 or pr.lateral < corridor or pr.lateral > corridor + KERB_BAND:
+			continue
+		var c := {s = pr.s - half_length - 1.0, v_end = kerb_speed, kind = "occlusion",
+				label = "pedestrian at the kerb", obj = o, dist = pr.s - half_length}
+		if best.is_empty() or c.s < best.s:
+			best = c
+	return best
+
+
+static func _extent(pts: Array) -> float:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in pts:
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.z))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.z))
+	return (hi - lo).length()
 
 
 ## Frenet-frame prediction for something moving across the path.
