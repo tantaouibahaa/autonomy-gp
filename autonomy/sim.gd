@@ -4,8 +4,8 @@ extends Node3D
 ## camera and HUD, and whatever Session says to run (free drive, a scenario,
 ## or the time-trial race).
 ##
-## Keys: T autopilot on/off, 1-6 scenarios, 0 free drive, R race,
-## G new random destination, L lidar view, C camera, Esc quit.
+## Keys: T autopilot on/off, 1-9 scenarios, N next scenario, 0 free drive, R race,
+## G new random destination, L lidar view, V stack debug view, C camera, Esc quit.
 
 const EGO_SCENE := preload("res://autonomy/ego/ego_car.tscn")
 const CITY_SCENE := preload("res://node_3d.tscn")
@@ -20,6 +20,8 @@ var network: TrafficNetwork
 var ego: VehicleBody3D
 var director: ScenarioDirector
 var race: RaceMode
+var debug_view: DebugView
+var recorder: Recorder
 var _seed := 0
 
 
@@ -55,22 +57,54 @@ func _ready() -> void:
 	add_child(ego)
 	_place(ego, city.get_node(start[0]), start[1])
 
+	var params: Dictionary = {}
+	if mode == "scenario":
+		params = Scenarios.params_of(Scenarios.get_def(Session.config.scenario), Session.config.get("params", {}))
+	DriverProfile.aggressive_share = params.get("aggressive_share", Scenarios.GLOBAL_PARAMS.aggressive_share)
 	var seeder := city.get_node("TrafficSeeder")
 	seeder.rng_seed = _seed
+	seeder.car_count = int(params.get("car_count", seeder.car_count))
 	seeder.keep_clear_of = seeder.get_path_to(ego)
 
 	cam.target = ego
 	hud.ego = ego
+	debug_view = DebugView.new()
+	debug_view.name = "DebugView"
+	debug_view.ego = ego
+	add_child(debug_view)
 	hud.seed_value = _seed
 	if Session.demo_view >= 0:
-		ego.front_lidar.show_debug = true
-		ego.surround_lidar.show_debug = true
+		debug_view.visible = "--debug-view" in OS.get_cmdline_user_args()
+		# The beams would bury the debug view: one or the other.
+		ego.front_lidar.show_debug = not debug_view.visible
+		ego.surround_lidar.show_debug = not debug_view.visible
 		cam.view = Session.demo_view
 
 	if not network.is_built:
 		await network.built
 	await get_tree().physics_frame # let the seeder place its cars first
 	ego.autopilot.setup(network) # the lane graph is complete now
+	# The stack's own noise sources get seeds derived from the run's, without
+	# drawing from the global stream the world uses.
+	ego.autopilot.ekf = PoseEKF.new(_seed * 7 + 1)
+	ego.front_lidar.rng.seed = _seed * 7 + 2
+	ego.surround_lidar.rng.seed = _seed * 7 + 3
+	ego.get_node("LightCamera").rng.seed = _seed * 7 + 4
+	ego.autopilot.longitudinal = Session.policy
+	ego.autopilot.policy_path = Session.policy_file
+	ego.autopilot.use_ekf = not "ekf" in Session.ablate
+	ego.perception.ground_truth_association = "tracker" in Session.ablate
+	ego.autopilot.use_frenet = not "frenet" in Session.ablate
+	ego.autopilot.behaviour.occlusion_enabled = not "occlusion" in Session.ablate
+	if "noise" in Session.ablate:
+		for l in [ego.front_lidar, ego.surround_lidar]:
+			l.range_noise = 0.0
+			l.angle_noise_deg = 0.0
+			l.dropout = 0.0
+			l.ghost_rate = 0.0
+	if "prediction" in Session.ablate:
+		ego.autopilot.behaviour.prediction = null
+	ego.autopilot.log_policy = Session.log_policy and mode == "scenario"
 
 	match mode:
 		"scenario":
@@ -78,7 +112,15 @@ func _ready() -> void:
 			director.name = "ScenarioDirector"
 			add_child(director)
 			director.finished.connect(_on_scenario_finished)
-			director.start(Scenarios.get_def(Session.config.scenario), ego, city, network, _seed)
+			director.start(Scenarios.get_def(Session.config.scenario), ego, city, network, _seed,
+					Session.config.get("params", {}))
+			if Session.record != "":
+				recorder = Recorder.new()
+				recorder.name = "Recorder"
+				recorder.ego = ego
+				recorder.city = city
+				recorder.network = network
+				add_child(recorder)
 			hud.director = director
 		"race":
 			race = RaceMode.new()
@@ -117,22 +159,46 @@ func _lane_label(lane: RoadLane) -> String:
 
 func _on_scenario_finished(result: Dictionary) -> void:
 	hud.show_result(result)
+	result.policy = ego.autopilot.longitudinal
+	if ego.autopilot.log_policy and not ego.autopilot.policy_log.is_empty():
+		var tag := "%s_%d_%d" % [result.scenario, result.seed, absi(hash(JSON.stringify(Session.config.get("params", {})))) % 100000]
+		var p := Session.out_dir.path_join("policy_data/%s_%s.jsonl" % [Session.policy, tag])
+		DirAccess.make_dir_recursive_absolute(p.get_base_dir())
+		var f := FileAccess.open(p, FileAccess.WRITE)
+		for row in ego.autopilot.policy_log:
+			f.store_line(JSON.stringify(row))
+		f.close()
+	if recorder and (Session.record == "all" or not result.passed):
+		var name := "%s_%d" % [result.scenario, result.seed]
+		if Session.config.get("tag", "") != "":
+			name += "_%s%d" % [Session.config.tag, absi(hash(JSON.stringify(Session.config.get("params", {})))) % 10000]
+		var path := Session.out_dir.path_join("replays/%s.json" % name)
+		recorder.save(path, {scenario = result.scenario, seed = result.seed, passed = result.passed,
+				failures = result.failures, params = result.get("params", {})})
+		result.replay = ProjectSettings.globalize_path(path)
 	if Session.batch:
 		Session.report(result)
 	else:
 		print(JSON.stringify(result))
+		if Session.demo_view >= 0:
+			# --demo (e.g. under --write-movie): hold the result a moment, then quit.
+			get_tree().create_timer(2.0).timeout.connect(get_tree().quit)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.keycode
-	if key >= KEY_1 and key <= KEY_6:
-		var names := Scenarios.names()
+	var names := Scenarios.names()
+	if key >= KEY_1 and key <= KEY_9 and key - KEY_1 < names.size():
 		Session.start("scenario", names[key - KEY_1], 0)
 	match key:
 		KEY_0:
 			Session.start("free")
+		KEY_N:
+			# Next scenario (there are more than nine).
+			var i := names.find(Session.config.scenario) if Session.config.mode == "scenario" else -1
+			Session.start("scenario", names[(i + 1) % names.size()], 0)
 		KEY_R:
 			Session.start("race")
 		KEY_T:
@@ -143,6 +209,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_L:
 			ego.front_lidar.show_debug = not ego.front_lidar.show_debug
 			ego.surround_lidar.show_debug = ego.front_lidar.show_debug
+		KEY_V:
+			debug_view.visible = not debug_view.visible
 		KEY_C:
 			cam.cycle()
 		KEY_ESCAPE:

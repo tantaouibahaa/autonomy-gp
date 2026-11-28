@@ -1,0 +1,275 @@
+[
+  {
+    "id": "jaywalker-1",
+    "scenario": "jaywalker",
+    "seed": 27603,
+    "params": {
+      "aggressive_share": 0.1,
+      "car_count": 42,
+      "trigger": 38.53
+    },
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "2 collision(s)",
+      "pedestrian too close (0.00 m)",
+      "lane deviation 2.22 m"
+    ]
+  },
+  {
+    "id": "road_works-1",
+    "scenario": "road_works",
+    "seed": 93395,
+    "params": {
+      "aggressive_share": 0.23,
+      "car_count": 47
+    },
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)",
+      "lane deviation 2.05 m"
+    ]
+  },
+  {
+    "id": "road_works-2",
+    "scenario": "road_works",
+    "seed": 36375,
+    "params": {
+      "aggressive_share": 0.08
+    },
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)",
+      "lane deviation 2.05 m"
+    ]
+  },
+  {
+    "id": "highway_merge-1",
+    "scenario": "highway_merge",
+    "seed": 76996,
+    "params": {
+      "car_count": 61,
+      "npc_spacing": 27.47,
+      "npc_start": 21.62
+    },
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)",
+      "lane deviation 2.07 m"
+    ]
+  },
+  {
+    "id": "cross_town-1",
+    "scenario": "cross_town",
+    "seed": 84183,
+    "params": {
+      "car_count": 35
+    },
+    "expect": "fail",
+    "found": "baseline_phase1",
+    "failures": [
+      "lane deviation 3.77 m"
+    ]
+  },
+  {
+    "id": "cross_town-2",
+    "scenario": "cross_town",
+    "seed": 36327,
+    "params": {},
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "did not reach goal",
+      "5 collision(s)",
+      "pedestrian too close (0.59 m)",
+      "lane deviation 16.38 m"
+    ]
+  },
+  {
+    "id": "red_runner-1",
+    "scenario": "red_runner",
+    "seed": 75038,
+    "params": {
+      "dt": 0.7
+    },
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)"
+    ]
+  },
+  {
+    "id": "red_runner-2",
+    "scenario": "red_runner",
+    "seed": 66207,
+    "params": {
+      "aggressive_share": 0.0,
+      "dt": -0.44,
+      "runner_speed": 9.26
+    },
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)"
+    ]
+  },
+  {
+    "id": "occluded_ped-1",
+    "scenario": "occluded_ped",
+    "seed": 40744,
+    "params": {},
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)",
+      "pedestrian too close (0.00 m)"
+    ]
+  },
+  {
+    "id": "occluded_ped-2",
+    "scenario": "occluded_ped",
+    "seed": 95636,
+    "params": {},
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "1 collision(s)",
+      "pedestrian too close (0.00 m)"
+    ]
+  },
+  {
+    "id": "stalled_car-1",
+    "scenario": "stalled_car",
+    "seed": 64812,
+    "params": {},
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "did not reach goal"
+    ]
+  },
+  {
+    "id": "stalled_car-2",
+    "scenario": "stalled_car",
+    "seed": 9157,
+    "params": {},
+    "expect": "pass",
+    "found": "baseline_phase1",
+    "failures": [
+      "did not reach goal"
+    ]
+  },
+  {
+    "id": "jaywalker-2",
+    "scenario": "jaywalker",
+    "seed": 68889,
+    "params": {
+      "trigger": 13.59
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "1 collision(s)",
+      "pedestrian too close (0.00 m)"
+    ]
+  },
+  {
+    "id": "jaywalker-3",
+    "scenario": "jaywalker",
+    "seed": 59694,
+    "params": {
+      "trigger": 12.99
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "pedestrian too close (0.05 m)"
+    ]
+  },
+  {
+    "id": "roundabout-1",
+    "scenario": "roundabout",
+    "seed": 80415,
+    "params": {
+      "aggressive_share": 0.23,
+      "car_count": 34,
+      "npc_shift": -9.77
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "did not reach goal",
+      "1 collision(s)"
+    ]
+  },
+  {
+    "id": "red_runner-3",
+    "scenario": "red_runner",
+    "seed": 16660,
+    "params": {
+      "dt": 1.58,
+      "runner_speed": 14.55
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "2 collision(s)"
+    ]
+  },
+  {
+    "id": "occluded_ped-3",
+    "scenario": "occluded_ped",
+    "seed": 5190,
+    "params": {
+      "trigger": 9.99
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "pedestrian too close (0.84 m)"
+    ]
+  },
+  {
+    "id": "occluded_ped-4",
+    "scenario": "occluded_ped",
+    "seed": 84541,
+    "params": {
+      "trigger": 9.17
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "pedestrian too close (0.25 m)"
+    ]
+  },
+  {
+    "id": "stalled_car-3",
+    "scenario": "stalled_car",
+    "seed": 22064,
+    "params": {
+      "car_count": 63,
+      "stall_at": 58.75
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "did not reach goal"
+    ]
+  },
+  {
+    "id": "stalled_car-4",
+    "scenario": "stalled_car",
+    "seed": 54682,
+    "params": {
+      "stall_at": 53.25
+    },
+    "expect": "fail",
+    "found": "full_stack",
+    "failures": [
+      "did not reach goal"
+    ]
+  }
+]
