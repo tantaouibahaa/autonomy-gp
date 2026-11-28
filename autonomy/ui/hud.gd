@@ -31,7 +31,7 @@ func _ready() -> void:
 	_right = _label(Vector2(0, 14), 17)
 	_right.anchor_left = 1.0
 	_right.anchor_right = 1.0
-	_right.offset_left = -360
+	_right.offset_left = -480
 	_right.offset_right = -16
 	_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_flash = _label(Vector2(0, 0), 30)
@@ -46,7 +46,7 @@ func _ready() -> void:
 	_help.anchor_bottom = 1.0
 	_help.offset_top = -30
 	_help.modulate = Color(1, 1, 1, 0.75)
-	_help.text = "T autopilot/manual   WASD/arrows drive   1-6 scenarios   0 free drive   R race   G new destination   L lidar   C camera   Esc quit"
+	_help.text = "T autopilot/manual   WASD/arrows drive   1-9 / N scenarios   0 free drive   R race   G new destination   L lidar   V debug view   C camera   Esc quit"
 
 
 func _label(pos: Vector2, size: int) -> Label:
