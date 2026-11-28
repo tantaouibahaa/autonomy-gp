@@ -1,0 +1,60 @@
+name: sim
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+
+      - name: Import project
+        # .godot/ is not committed: build the class cache and imported assets.
+        run: ~/godot/godot --headless --path . --import || true
+
+      - name: Unit tests
+        timeout-minutes: 5
+        run: ~/godot/godot --headless --path . --script res://tests/run_tests.gd
+
+      - name: Scenario suite
+        timeout-minutes: 30
+        run: ~/godot/godot --headless --path . -- --scenarios all --seeds 1,2,3 --jobs 2 --out ci_results
+
+      - name: Regression cases found by the fuzzer
+        # Fails only if a case marked "expect": "pass" (a fixed bug) fails again.
+        timeout-minutes: 20
+        run: ~/godot/godot --headless --path . -- --scenarios regressions --jobs 2 --out ci_results
+
+      - name: Fuzz smoke test
+        # One random run per scenario: findings are reported, not fatal.
+        timeout-minutes: 15
+        run: ~/godot/godot --headless --path . -- --fuzz 1 --template all --seed ${{ github.run_number }} --jobs 2 --record-failures --out ci_results
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-results
+          path: ci_results/
