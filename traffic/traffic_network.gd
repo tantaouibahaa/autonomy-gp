@@ -40,6 +40,7 @@ var _neighbours := {} # RoadLane -> Array of {lane, left}
 var _length := {} # RoadLane -> float
 var _speed := {} # RoadLane -> float
 var _bounds := {} # RoadLane -> AABB
+var _feeders := {} # RoadLane -> how many lanes run into it
 
 
 func _enter_tree() -> void:
@@ -105,6 +106,19 @@ func neighbours(lane: RoadLane) -> Array:
 	return _neighbours.get(lane, [])
 
 
+## True if another lane merges into the lane `lane` runs into (an on-ramp
+## taper): the end of `lane` is a merge zone.
+func merges_at_end(lane: RoadLane) -> bool:
+	if _feeders.is_empty():
+		for l in lanes:
+			for s in successors(l):
+				_feeders[s.lane] = _feeders.get(s.lane, 0) + 1
+	for s in successors(lane):
+		if _feeders.get(s.lane, 0) > 1 and not s.lane.has_meta("turn"):
+			return true
+	return false
+
+
 func lane_length(lane: RoadLane) -> float:
 	return _length.get(lane, lane.curve.get_baked_length())
 
@@ -143,6 +157,28 @@ func nearest(pos: Vector3, max_distance := 10.0) -> Dictionary:
 		var d := lane.to_global(lane.curve.sample_baked(off)).distance_to(pos)
 		if d < best_d:
 			best_d = d
+			best = {lane = lane, offset = off, distance = d}
+	return best
+
+
+## Nearest lane within `max_distance` of `pos` whose direction there is within
+## acos(min_dot) of `dir`: {lane, offset, distance} or {}. Junction connector
+## lanes count too (a car in a junction is on one).
+func match_lane(pos: Vector3, dir: Vector3, max_distance := 2.5, min_dot := 0.7) -> Dictionary:
+	var best := {}
+	var best_score := INF
+	for lane in lanes:
+		if not _bounds[lane].grow(max_distance).has_point(pos):
+			continue
+		var off := lane.curve.get_closest_offset(lane.to_local(pos))
+		var sp := sample(lane, off)
+		var d: float = (sp[0] as Vector3).distance_to(pos)
+		var dot: float = (sp[1] as Vector3).dot(dir)
+		if d > max_distance or dot < min_dot:
+			continue
+		var score := d + (1.0 - dot) * 4.0
+		if score < best_score:
+			best_score = score
 			best = {lane = lane, offset = off, distance = d}
 	return best
 
