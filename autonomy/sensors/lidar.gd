@@ -19,10 +19,21 @@ const CLASS_BY_LAYER := {2: "vehicle", 4: "pedestrian", 8: "obstacle", 16: "buil
 ## Shift the fan by half a beam spacing every other scan, like a spinning
 ## lidar's interleaved firing: twice the angular resolution over two frames.
 @export var interleave := true
+@export_group("Noise")
+## Gaussian range noise (m, 1 sigma) and bearing noise (degrees).
+@export var range_noise := 0.03
+@export var angle_noise_deg := 0.08
+## Chance a beam returns nothing although it hit something.
+@export_range(0.0, 1.0) var dropout := 0.01
+## Chance per beam and scan of a spurious return (dust, spray) somewhere
+## along the beam; ghosts carry the class "unknown" and no body.
+@export_range(0.0, 1.0) var ghost_rate := 0.002
 
 ## Returns of the last scan: Array of {point, collider, cls, distance}.
 var hits: Array = []
 
+## Own random stream, so sensor noise never shifts the world's (NPC, pedestrian) randomness.
+var rng := RandomNumberGenerator.new()
 var _rays: Array[RayCast3D] = []
 var _angles := PackedFloat32Array()
 var _step := 0.0
@@ -63,16 +74,26 @@ func scan() -> void:
 		for i in _rays.size():
 			var a := _angles[i] + shift
 			_rays[i].target_position = Vector3(sin(a), 0.0, cos(a)) * max_range
+	var origin := global_position
 	for ray in _rays:
 		ray.force_raycast_update()
-		if not ray.is_colliding():
+		if ghost_rate > 0.0 and rng.randf() < ghost_rate:
+			var far := ray.to_global(ray.target_position)
+			var g := origin.lerp(far, rng.randf_range(0.05, 0.6))
+			hits.append({point = g, collider = null, cls = "unknown", distance = g.distance_to(origin)})
+		if not ray.is_colliding() or (dropout > 0.0 and rng.randf() < dropout):
 			continue
 		var collider := ray.get_collider()
 		if collider == null:
 			continue
 		var p := ray.get_collision_point()
+		if range_noise > 0.0 or angle_noise_deg > 0.0:
+			var d := p - origin
+			var r := d.length()
+			d = d.rotated(Vector3.UP, deg_to_rad(rng.randfn(0.0, angle_noise_deg))) * ((r + rng.randfn(0.0, range_noise)) / maxf(r, 0.01))
+			p = origin + d
 		hits.append({point = p, collider = collider, cls = classify(collider),
-				distance = p.distance_to(global_position)})
+				distance = p.distance_to(origin)})
 	if _viz and _viz.visible:
 		_draw()
 

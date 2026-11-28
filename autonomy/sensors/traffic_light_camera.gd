@@ -20,6 +20,8 @@ enum { UNKNOWN = -1 }
 @export var check_occlusion := true
 
 var _last := {} # controller id -> {state, time}
+## Own random stream (see Lidar.rng).
+var rng := RandomNumberGenerator.new()
 var _time := 0.0
 
 
@@ -35,7 +37,7 @@ func observe(lane: RoadLane) -> Dictionary:
 	var key := "%d:%d" % [controller.get_instance_id(), arm]
 	var seen := false
 	var state := UNKNOWN
-	if randf() >= dropout:
+	if rng.randf() >= dropout:
 		for head in controller.get_children():
 			if not head.has_method("set_state"):
 				continue
