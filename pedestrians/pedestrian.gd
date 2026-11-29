@@ -26,6 +26,11 @@ var _link := {}
 var _cross_t := 0.0
 var _wait := 0.0
 var _anim: AnimationPlayer
+var _model: Node3D
+var _yaw := 0.0
+var _yaw_set := false
+
+const TURN_RATE := 8.0
 
 
 func _ready() -> void:
@@ -34,6 +39,7 @@ func _ready() -> void:
 	if not models.is_empty():
 		var model: Node3D = models.pick_random().instantiate()
 		model.scale = Vector3.ONE * model_scale
+		_model = model
 		add_child(model)
 		_anim = model.find_child("AnimationPlayer", true, false)
 		for anim_name in ["walk", "idle"]:
@@ -44,7 +50,6 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var before := global_position
 	match state:
 		State.WALK:
 			_walk(delta)
@@ -59,10 +64,38 @@ func _physics_process(delta: float) -> void:
 					_start_cross()
 		State.CROSS:
 			_cross(delta)
-	var moved := global_position - before
-	moved.y = 0
-	if moved.length() > 0.001:
-		global_basis = Basis.looking_at(-moved.normalized(), Vector3.UP)
+	_turn(delta)
+
+
+## Face the way we are going. The heading comes from the path, not from
+## reading the position back: with sync_to_physics on, global_position still
+## holds the old value right after it is set, so that difference was always
+## zero and pedestrians kept their spawn rotation (walking sideways or
+## backwards). Only the visual model turns: writing the body's basis would
+## also write back its stale origin. The capsule is round, so the collider
+## doesn't need to turn. Turn smoothly so corners don't snap.
+func _turn(delta: float) -> void:
+	if _model == null:
+		return
+	var dir := _heading()
+	dir.y = 0.0
+	if dir.length_squared() < 1e-6:
+		return
+	var want := atan2(dir.x, dir.z) # the models face +Z
+	if not _yaw_set:
+		_yaw = want
+		_yaw_set = true
+	_yaw = lerp_angle(_yaw, want, clampf(delta * TURN_RATE, 0.0, 1.0))
+	_model.basis = Basis(Vector3.UP, _yaw).scaled(Vector3.ONE * model_scale)
+
+
+func _heading() -> Vector3:
+	match state:
+		State.WALK:
+			return network.ring_point(ring, fposmod(s + 0.5 * walk_dir, network.ring_length[ring])) - network.ring_point(ring, s)
+		State.WAIT, State.CROSS:
+			return _link.b - _link.a
+	return Vector3.ZERO
 
 
 func _walk(delta: float) -> void:
