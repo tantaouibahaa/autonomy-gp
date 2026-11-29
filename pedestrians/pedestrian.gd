@@ -6,9 +6,10 @@ extends AnimatableBody3D
 
 enum State { WALK, WAIT, CROSS }
 
-## Character models to pick from at random. Kenney models face +Z.
+## Character models to pick from at random (Quaternius modular men and
+## women, CC0). They face +Z and are about 1.86 m tall at scale 1.
 @export var models: Array[PackedScene] = []
-@export var model_scale := 0.65
+@export var model_scale := 0.94
 @export var speed_range := Vector2(1.1, 1.6)
 ## Height of the sidewalk top and of the road surface.
 @export var sidewalk_height := 0.15
@@ -26,11 +27,20 @@ var _link := {}
 var _cross_t := 0.0
 var _wait := 0.0
 var _anim: AnimationPlayer
-var _model: Node3D
 var _yaw := 0.0
 var _yaw_set := false
 
 const TURN_RATE := 8.0
+const WALK := "Walk"
+const RUN := "Run"
+const IDLE := "Idle_Neutral"
+## Ground speed of each cycle at scale 1, measured from the foot travel.
+const WALK_CYCLE_SPEED := 1.32
+const RUN_CYCLE_SPEED := 2.6
+const RUN_ABOVE := 2.0
+
+var _model_scale := 1.0
+var _model: Node3D
 
 
 func _ready() -> void:
@@ -38,15 +48,24 @@ func _ready() -> void:
 	_speed = randf_range(speed_range.x, speed_range.y)
 	if not models.is_empty():
 		var model: Node3D = models.pick_random().instantiate()
-		model.scale = Vector3.ONE * model_scale
+		# Looks only: drawn from a local stream, so the world's random
+		# sequence (and every seeded run) stays exactly as it was.
+		var looks := RandomNumberGenerator.new()
+		looks.seed = hash([ring, s, _speed])
+		model.scale = Vector3.ONE * model_scale * looks.randf_range(0.93, 1.05)
+		_model_scale = model.scale.x
 		_model = model
 		add_child(model)
 		_anim = model.find_child("AnimationPlayer", true, false)
-		for anim_name in ["walk", "idle"]:
+		for anim_name in [WALK, RUN, IDLE]:
 			if _anim and _anim.has_animation(anim_name):
 				_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
+		if _anim:
+			# Start the cycles out of step, so a crowd doesn't march in sync.
+			_anim.play(IDLE)
+			_anim.seek(looks.randf() * _anim.current_animation_length, true)
 	global_position = network.ring_point(ring, s)
-	_play("walk")
+	_play(WALK)
 
 
 func _physics_process(delta: float) -> void:
@@ -54,7 +73,7 @@ func _physics_process(delta: float) -> void:
 		State.WALK:
 			_walk(delta)
 		State.WAIT:
-			_play("idle")
+			_play(IDLE)
 			if _link.kind == "crosswalk":
 				if _link.controller.is_walk():
 					_start_cross()
@@ -86,7 +105,7 @@ func _turn(delta: float) -> void:
 		_yaw = want
 		_yaw_set = true
 	_yaw = lerp_angle(_yaw, want, clampf(delta * TURN_RATE, 0.0, 1.0))
-	_model.basis = Basis(Vector3.UP, _yaw).scaled(Vector3.ONE * model_scale)
+	_model.basis = Basis(Vector3.UP, _yaw).scaled(Vector3.ONE * _model_scale)
 
 
 func _heading() -> Vector3:
@@ -99,7 +118,7 @@ func _heading() -> Vector3:
 
 
 func _walk(delta: float) -> void:
-	_play("walk")
+	_play(WALK)
 	var step := _speed * delta
 	var length: float = network.ring_length[ring]
 	for link in network.links[ring]:
@@ -124,7 +143,7 @@ func _wants(link: Dictionary) -> bool:
 func _start_cross() -> void:
 	_cross_t = 0.0
 	state = State.CROSS
-	_play("walk")
+	_play(WALK)
 
 
 func _cross(delta: float) -> void:
@@ -143,6 +162,21 @@ func _cross(delta: float) -> void:
 		state = State.WALK
 
 
+## Walking faster than a brisk walk switches to the run cycle. Either cycle
+## is sped up or slowed down to the actual speed, so feet don't slide.
 func _play(anim_name: String) -> void:
-	if _anim and _anim.has_animation(anim_name) and _anim.current_animation != anim_name:
-		_anim.play(anim_name)
+	if _anim == null:
+		return
+	if anim_name == WALK and _speed > RUN_ABOVE:
+		anim_name = RUN
+	if not _anim.has_animation(anim_name):
+		return
+	if _anim.current_animation != anim_name:
+		_anim.play(anim_name, 0.25)
+	match anim_name:
+		WALK:
+			_anim.speed_scale = _speed / (WALK_CYCLE_SPEED * _model_scale)
+		RUN:
+			_anim.speed_scale = _speed / (RUN_CYCLE_SPEED * _model_scale)
+		_:
+			_anim.speed_scale = 1.0
