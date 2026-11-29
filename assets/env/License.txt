@@ -1,0 +1,3 @@
+From Poly Haven (https://polyhaven.com), CC0 1.0:
+- sky_partly_cloudy_2k.hdr: "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal
+- grass_*.jpg: "Aerial Grass Rock"

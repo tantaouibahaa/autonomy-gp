@@ -36,6 +36,7 @@ func _enter_tree() -> void:
 	city.name = "City"
 	add_child(city)
 	move_child(city, 0)
+	CityLook.apply(city)
 
 
 func _ready() -> void:
