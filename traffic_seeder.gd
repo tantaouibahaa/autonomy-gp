@@ -15,14 +15,34 @@ extends Node
 @export var rng_seed := 0
 
 
+var _network: TrafficNetwork
+
+
 func _ready() -> void:
+	add_to_group("traffic_seeder")
 	var network := get_tree().get_first_node_in_group("traffic_network") as TrafficNetwork
 	if network == null:
 		push_warning("No TrafficNetwork in the scene, no traffic seeded")
 		return
 	if not network.is_built:
 		await network.built
+	_network = network
 	_seed_cars(network)
+
+
+## Put one more car somewhere out of sight (a towed wreck's replacement).
+func respawn_one() -> void:
+	if _network == null:
+		return
+	var keep := car_count
+	car_count = 1
+	var spacing := min_spacing
+	var radius := clear_radius
+	clear_radius = 150.0
+	_seed_cars(_network)
+	car_count = keep
+	clear_radius = radius
+	min_spacing = spacing
 
 
 func _seed_cars(network: TrafficNetwork) -> void:

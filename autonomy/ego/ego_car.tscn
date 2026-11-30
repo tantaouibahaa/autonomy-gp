@@ -17,9 +17,9 @@ size = Vector3(2.0, 0.8, 0.5)
 [node name="EgoCar" type="VehicleBody3D" groups=["player", "ego"]]
 collision_layer = 2
 collision_mask = 31
-mass = 1200.0
+mass = 1500.0
 center_of_mass_mode = 1
-center_of_mass = Vector3(0, 0.25, 0)
+center_of_mass = Vector3(0, 0.42, 0.08)
 contact_monitor = true
 max_contacts_reported = 8
 script = ExtResource("1_ego")
@@ -34,15 +34,15 @@ transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 0)
 [node name="FrontLeft" type="VehicleWheel3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.64, 0.6, 0.99)
 use_as_steering = true
-wheel_roll_influence = 0.05
+wheel_roll_influence = 0.35
 wheel_radius = 0.45
 wheel_rest_length = 0.15
-wheel_friction_slip = 4.0
+wheel_friction_slip = 1.2
 suspension_travel = 0.15
-suspension_stiffness = 60.0
-suspension_max_force = 12000.0
-damping_compression = 1.2
-damping_relaxation = 1.6
+suspension_stiffness = 45.0
+suspension_max_force = 16000.0
+damping_compression = 1.9
+damping_relaxation = 2.4
 
 [node name="WheelModel" parent="FrontLeft" instance=ExtResource("3_wheel")]
 transform = Transform3D(-1.5, 0, -1.3113416e-07, 0, 1.5, 0, 1.3113416e-07, 0, -1.5, 0, 0, 0)
@@ -50,15 +50,15 @@ transform = Transform3D(-1.5, 0, -1.3113416e-07, 0, 1.5, 0, 1.3113416e-07, 0, -1
 [node name="FrontRight" type="VehicleWheel3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.64, 0.6, 0.99)
 use_as_steering = true
-wheel_roll_influence = 0.05
+wheel_roll_influence = 0.35
 wheel_radius = 0.45
 wheel_rest_length = 0.15
-wheel_friction_slip = 4.0
+wheel_friction_slip = 1.2
 suspension_travel = 0.15
-suspension_stiffness = 60.0
-suspension_max_force = 12000.0
-damping_compression = 1.2
-damping_relaxation = 1.6
+suspension_stiffness = 45.0
+suspension_max_force = 16000.0
+damping_compression = 1.9
+damping_relaxation = 2.4
 
 [node name="WheelModel" parent="FrontRight" instance=ExtResource("3_wheel")]
 transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 0)
@@ -66,15 +66,15 @@ transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 0)
 [node name="RearLeft" type="VehicleWheel3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.64, 0.6, -0.99)
 use_as_traction = true
-wheel_roll_influence = 0.05
+wheel_roll_influence = 0.35
 wheel_radius = 0.45
 wheel_rest_length = 0.15
-wheel_friction_slip = 4.0
+wheel_friction_slip = 1.2
 suspension_travel = 0.15
-suspension_stiffness = 60.0
-suspension_max_force = 12000.0
-damping_compression = 1.2
-damping_relaxation = 1.6
+suspension_stiffness = 45.0
+suspension_max_force = 16000.0
+damping_compression = 1.9
+damping_relaxation = 2.4
 
 [node name="WheelModel" parent="RearLeft" instance=ExtResource("3_wheel")]
 transform = Transform3D(-1.5, 0, -1.3113416e-07, 0, 1.5, 0, 1.3113416e-07, 0, -1.5, 0, 0, 0)
@@ -82,15 +82,15 @@ transform = Transform3D(-1.5, 0, -1.3113416e-07, 0, 1.5, 0, 1.3113416e-07, 0, -1
 [node name="RearRight" type="VehicleWheel3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.64, 0.6, -0.99)
 use_as_traction = true
-wheel_roll_influence = 0.05
+wheel_roll_influence = 0.35
 wheel_radius = 0.45
 wheel_rest_length = 0.15
-wheel_friction_slip = 4.0
+wheel_friction_slip = 1.2
 suspension_travel = 0.15
-suspension_stiffness = 60.0
-suspension_max_force = 12000.0
-damping_compression = 1.2
-damping_relaxation = 1.6
+suspension_stiffness = 45.0
+suspension_max_force = 16000.0
+damping_compression = 1.9
+damping_relaxation = 2.4
 
 [node name="WheelModel" parent="RearRight" instance=ExtResource("3_wheel")]
 transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 0)

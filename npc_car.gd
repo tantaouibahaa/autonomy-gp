@@ -12,7 +12,11 @@ extends Node3D
 ## cut_in() (a forced lane change), ignore_signals and prefer_turn.
 ##
 ## Movement is kinematic: the car is placed on its lane every physics frame
-## and its AnimatableBody3D pushes physics bodies.
+## (its RigidBody3D is frozen in kinematic mode). When it hits something
+## (TrafficNetwork finds the overlap) it crash()es: the body unfreezes with
+## the car's velocity and real mass, slides to a stop on scrubbing tyres
+## and stays where it ends up, hazard lights on, a wreck other traffic has
+## to get round. In free driving the wreck is towed (removed) after a while.
 
 ## Car models to pick from at random. Kenney models face +Z.
 @export var models: Array[PackedScene] = []
@@ -27,14 +31,17 @@ extends Node3D
 
 const PROBE_MASK := 2 | 4 | 8 # vehicles, pedestrians, obstacles
 const PROBE_RADIUS := 1.1
-const PROBE_STEPS := [3.0, 5.5, 8.5, 12.0, 16.0, 21.0, 27.0, 34.0, 42.0, 51.0, 60.0, 70.0]
+const PROBE_STEPS := [3.0, 5.5, 8.5, 12.0, 16.0, 21.0, 27.0, 34.0, 42.0, 51.0, 60.0, 70.0, 82.0, 96.0, 112.0, 130.0]
 const LANE_CHANGE_TIME := 1.6
 const EGO_HALF_LENGTH := 2.0
 ## Seconds between MOBIL lane-change checks.
 const MOBIL_PERIOD := 1.0
+## Physics ticks between leader searches.
+const LEADER_EVERY := 3
+const VEHICLE_KINDS: PackedStringArray = ["car", "ego", "parked"]
 
 @onready var agent: RoadLaneAgent = %road_lane_agent
-@onready var body: AnimatableBody3D = $Body
+@onready var body: RigidBody3D = $Body
 
 var network: TrafficNetwork
 var lane: RoadLane
@@ -56,41 +63,85 @@ var mobil_enabled := true
 var _next := {} # chosen successor of the current lane
 var _speed_factor := 1.0
 var _half_length := 2.2
+var _half_width := 0.95
+var _box_center := Vector3(0, 0.75, 0)
 var _blocked_time := 0.0
 var _lateral := Vector3.ZERO # leftover sideways offset after a lane change
-var _query := PhysicsShapeQueryParameters3D.new()
 var _mobil_timer := 0.0
 var _running_red := false
 var _last_light := -1
 ## Scripted braking: {v, decel, hold, until} or {}.
 var _brake := {}
 var _stalled := false
+var _curve_v0 := INF
+var _lead := {}
+var _leader_timer := 0
+var _curve_timer := 0.0
+## Crashed: no longer driving (see crash()).
+var wrecked := false
+## Kerb weight by model, kg (typical for each class).
+const MASSES := {"sedan": 1450.0, "suv": 2000.0, "suv-luxury": 2300.0, "taxi": 1500.0, "van": 2200.0,
+		"police": 1800.0, "hatchback-sports": 1250.0, "delivery": 3500.0}
+## Tyre scrub on a wreck sliding sideways or with locked wheels, m/s^2.
+const SCRUB_DECEL := 6.0
+## Seconds a wreck stays in free driving before it is towed.
+const TOW_AFTER := 90.0
+var _model: Node3D
+var _brake_lit := false
+var _prev_pos := Vector3.ZERO
+var _prev_yaw := 0.0
+var _vel := Vector3.ZERO
+var _yaw_rate := 0.0
+var _rest := 0.0
+var _wreck_time := 0.0
+var _hazards: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
 	if not models.is_empty():
-		var model: Node3D = models.pick_random().instantiate()
+		var scene: PackedScene = models.pick_random()
+		var model: Node3D = scene.instantiate()
+		body.mass = MASSES.get(scene.resource_path.get_file().get_basename(), 1500.0)
+		_model = model
 		model.scale = Vector3.ONE * model_scale
 		model.rotation.y = PI # cars drive along -Z
 		add_child(model)
+		CarLook.apply(model, scene.resource_path.get_file().get_basename(), get_instance_id())
+		for gi: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
+			gi.visibility_range_end = 380.0
+			gi.visibility_range_end_margin = 20.0
+			gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		_fit_body(model)
 	if profile == null:
 		profile = DriverProfile.random()
 	_speed_factor = randf_range(profile.speed_factor.x, profile.speed_factor.y)
 	_mobil_timer = randf() * MOBIL_PERIOD
-	var sphere := SphereShape3D.new()
-	sphere.radius = PROBE_RADIUS
-	_query.shape = sphere
-	_query.collision_mask = PROBE_MASK
-	_query.exclude = [body.get_rid()]
+	_leader_timer = get_index() % LEADER_EVERY
 
 
 ## Put the car on `new_lane` at `new_offset` (meters from the lane start).
 func place(new_network: TrafficNetwork, new_lane: RoadLane, new_offset: float) -> void:
 	network = new_network
+	network.register_car(self)
 	_enter_lane(new_lane, new_offset)
 	speed = network.speed_limit(lane) * 0.5
 	_update_transform(0.0)
+	_prev_pos = global_position
+	_prev_yaw = global_rotation.y
+	reset_physics_interpolation()
+
+
+func _exit_tree() -> void:
+	if network:
+		network.unregister_car(self)
+
+
+## Put this car into TrafficNetwork's actor grid as an oriented box.
+func add_to_actors(set: TrafficNetwork.ActorSet) -> void:
+	var xf := global_transform
+	var f := -xf.basis.z
+	f.y = 0.0
+	set.add(xf * _box_center, f.normalized(), _half_length, _half_width, "car", self, self)
 
 
 ## Change driving style (and the speed this driver aims for).
@@ -120,9 +171,18 @@ func desired_speed() -> float:
 	return network.speed_limit(lane) * _speed_factor if network and lane else 10.0
 
 
+## World velocity this tick (driving: from the lane motion; wrecked: the body's).
+func velocity() -> Vector3:
+	return body.linear_velocity if wrecked and not body.freeze else (_vel if not wrecked else Vector3.ZERO)
+
+
 func _physics_process(delta: float) -> void:
+	if wrecked:
+		_wreck_tick(delta)
+		return
 	if lane == null or not is_instance_valid(lane):
 		return
+	var t0 := Prof.begin()
 	accel = _accel(delta)
 	speed = maxf(speed + accel * delta, 0.0)
 
@@ -131,7 +191,9 @@ func _physics_process(delta: float) -> void:
 	_mobil_timer -= delta
 	if _mobil_timer <= 0.0 and mobil_enabled:
 		_mobil_timer = MOBIL_PERIOD
+		var t1 := Prof.begin()
 		_mobil()
+		Prof.end("npc.mobil", t1)
 
 	var old_offset := offset
 	offset += speed * delta
@@ -146,7 +208,20 @@ func _physics_process(delta: float) -> void:
 			speed = 0.0
 			break
 		_enter_lane(_next.lane, _next.offset + overflow)
+	var braking := accel < -1.2 or (speed < 0.3 and blocked_by != "")
+	if braking != _brake_lit and _model:
+		_brake_lit = braking
+		CarLook.set_brake(_model, braking)
+	var t1 := Prof.begin()
 	_update_transform(delta)
+	if delta > 0.0:
+		var yaw := global_rotation.y
+		_vel = (global_position - _prev_pos) / delta
+		_yaw_rate = wrapf(yaw - _prev_yaw, -PI, PI) / delta
+		_prev_pos = global_position
+		_prev_yaw = yaw
+	Prof.end("npc.move", t1)
+	Prof.end("npc", t0)
 
 
 ## IDM acceleration: free road towards the desired speed (lower in curves),
@@ -159,16 +234,23 @@ func _accel(delta: float) -> float:
 	var v := speed
 	var v0 := desired_speed()
 
-	# Slow down for curves ahead.
-	var here: Array = _path_point(0.0)
-	for look in [8.0, 16.0, 30.0]:
-		var ahead: Array = _path_point(look)
-		var angle := acos(clampf(here[1].dot(ahead[1]), -1.0, 1.0))
-		if angle > 0.05:
-			var v_curve := sqrt(curve_accel * look / angle)
-			# Reach the curve speed by the time we get there.
-			v0 = minf(v0, sqrt(v_curve * v_curve + 2.0 * profile.comfort_decel * maxf(look - 8.0, 0.0)))
+	# Slow down for curves ahead (re-measured 10 times a second).
+	var t0 := Prof.begin()
+	_curve_timer -= delta
+	if _curve_timer <= 0.0:
+		_curve_timer = 0.1
+		_curve_v0 = INF
+		var here: Array = _path_point(0.0)
+		for look in [8.0, 16.0, 30.0]:
+			var ahead: Array = _path_point(look)
+			var angle := acos(clampf(here[1].dot(ahead[1]), -1.0, 1.0))
+			if angle > 0.05:
+				var v_curve := sqrt(curve_accel * look / angle)
+				# Reach the curve speed by the time we get there.
+				_curve_v0 = minf(_curve_v0, sqrt(v_curve * v_curve + 2.0 * profile.comfort_decel * maxf(look - 8.0, 0.0)))
+	v0 = minf(v0, _curve_v0)
 	var a := profile.idm(v, v0, INF, 0.0)
+	Prof.end("npc.curve", t0)
 
 	# Traffic light: a virtual standing car on the stop line.
 	if lane.has_meta("signal") and not ignore_signals:
@@ -192,13 +274,30 @@ func _accel(delta: float) -> float:
 	# Roundabout entry: wait while cars circulate near our entry point.
 	if lane.has_meta("yield_at"):
 		var dist := network.lane_length(lane) - offset
-		if dist < 14.0 and _occupied(_path_point(dist + 6.0)[0], 6.0, 2):
+		if dist < 14.0 and _occupied(_path_pos(dist + 6.0), 6.0):
 			a = minf(a, profile.idm(v, v0, dist - 2.0 + profile.min_gap, 0.0))
 			if v < 0.5:
 				blocked_by = "yield"
 
 	# The leader: anything in our path.
-	var lead := _leader()
+	# Merges (on-ramps): zip. Whoever reaches the join first leads.
+	var zip := _merge_leader()
+	if not zip.is_empty():
+		a = minf(a, profile.idm(v, v0, zip.gap, zip.v))
+		if v < 0.5:
+			blocked_by = "yield"
+
+	# The leader is searched 20 times a second (staggered over the cars) and
+	# its gap carried forward with the closing speed in between.
+	t0 = Prof.begin()
+	_leader_timer -= 1
+	if _leader_timer <= 0:
+		_leader_timer = LEADER_EVERY
+		_lead = _leader()
+	elif not _lead.is_empty():
+		_lead.gap = maxf(_lead.gap - (v - _lead.v) * delta, 0.0)
+	var lead := _lead
+	Prof.end("npc.leader", t0)
 	if not lead.is_empty():
 		a = minf(a, profile.idm(v, v0, lead.gap, lead.v))
 		if v < 0.5:
@@ -223,6 +322,34 @@ func _accel(delta: float) -> float:
 	return clampf(a, -max_decel, profile.max_accel)
 
 
+## Zipper merge: the car that reaches the join point first goes first; the
+## other follows it in. Returns a virtual leader {gap, v} or {}.
+func _merge_leader() -> Dictionary:
+	var info := network.merge_info(lane, offset)
+	if info.is_empty() and not _next.is_empty():
+		# The join may be on the next lane already: look one lane ahead.
+		info = network.merge_info(_next.lane, _next.offset)
+		if not info.is_empty():
+			info.to_join += network.lane_length(lane) - offset
+	if info.is_empty():
+		return {}
+	var mine: float = info.to_join
+	if mine > 70.0 or mine < -2.0 * _half_length:
+		return {}
+	var best := {}
+	for other in network.merge_partners(info):
+		var o: Dictionary = other
+		if o.node == self:
+			continue
+		var theirs: float = o.to_join
+		# They are ahead in merge order (ties: the through lane goes first).
+		if theirs < mine - 0.5 or (absf(theirs - mine) <= 0.5 and not info.ramp):
+			var gap: float = mine - theirs - _half_length - o.half
+			if best.is_empty() or gap < best.gap:
+				best = {gap = maxf(gap, 0.05), v = o.v}
+	return best
+
+
 ## Nearest thing on our path: {gap (bumper to bumper), v (its speed along
 ## our heading), kind} or {}.
 func _leader() -> Dictionary:
@@ -231,30 +358,29 @@ func _leader() -> Dictionary:
 	for step in PROBE_STEPS:
 		if step > reach:
 			break
-		_query.transform = Transform3D(Basis.IDENTITY, _path_point(step)[0] + Vector3.UP * 0.9)
-		var hits := get_world_3d().direct_space_state.intersect_shape(_query, 4)
-		if hits.is_empty():
+		var hit := network.actor_near(_path_pos(step) + Vector3.UP * 0.9, PROBE_RADIUS, self)
+		if hit.is_empty():
 			continue
-		var collider: Object = hits[0].collider
-		var other := collider as Node3D
+		var other: Node3D = hit.node
 		var kind := "car"
 		var v_lead := 0.0
 		var other_half := 0.5
-		if collider.is_in_group("obstacles"):
-			kind = "obstacle"
-			other_half = 2.2 if collider.is_in_group("vehicles") else 0.4
-		elif collider.is_in_group("pedestrians"):
-			kind = "pedestrian"
-			other_half = 0.3
-		elif collider is VehicleBody3D:
-			v_lead = (collider as VehicleBody3D).linear_velocity.dot(fwd)
-			other_half = EGO_HALF_LENGTH
-		elif other and other.get_parent() and "speed" in other.get_parent():
-			var car: Node3D = other.get_parent()
-			v_lead = car.speed * (-car.global_basis.z).dot(fwd)
-			other_half = car._half_length
-			if car.blocked_by == "stalled":
-				kind = "obstacle" # broken down: go round it
+		match hit.kind:
+			"obstacle", "parked":
+				kind = "obstacle"
+				other_half = 2.2 if hit.kind == "parked" else 0.4
+			"pedestrian":
+				kind = "pedestrian"
+				other_half = 0.3
+			"ego":
+				v_lead = (other as VehicleBody3D).linear_velocity.dot(fwd)
+				other_half = EGO_HALF_LENGTH
+			_:
+				var car: Node3D = hit.car
+				v_lead = car.speed * (-car.global_basis.z).dot(fwd)
+				other_half = car._half_length
+				if car.blocked_by == "stalled" or car.wrecked:
+					kind = "obstacle" # broken down: go round it
 		# The probe only says "somewhere in this sphere": measure the real gap.
 		var gap: float = step - PROBE_RADIUS - _half_length
 		if other:
@@ -331,16 +457,16 @@ func _merges_with(target: RoadLane) -> bool:
 func _lane_neighbours(target: RoadLane, off: float) -> Dictionary:
 	var out := {lead_gap = INF, lead_v = 0.0, follow_gap = INF, follow_v = -1.0}
 	var me := global_position
-	var others: Array = get_tree().get_nodes_in_group("cars")
+	var others: Array = network.cars().duplicate()
 	others.append_array(get_tree().get_nodes_in_group("ego"))
-	for c in others:
-		if c == self or not c.visible:
+	for c: Node3D in others:
+		if c == self or not is_instance_valid(c) or not c.visible:
 			continue
 		var p: Vector3 = c.global_position
 		if p.distance_squared_to(me) > 90.0 * 90.0:
 			continue
 		var o: float = target.curve.get_closest_offset(target.to_local(p))
-		var q: Vector3 = network.sample(target, o)[0]
+		var q: Vector3 = network.point_at(target, o)
 		if Vector2(q.x - p.x, q.z - p.z).length() > 2.2:
 			continue
 		var half: float = c._half_length if "_half_length" in c else EGO_HALF_LENGTH
@@ -358,19 +484,25 @@ func _lane_neighbours(target: RoadLane, off: float) -> Dictionary:
 	return out
 
 
-func _occupied(pos: Vector3, radius: float, mask: int) -> bool:
-	var q := PhysicsShapeQueryParameters3D.new()
-	var s := SphereShape3D.new()
-	s.radius = radius
-	q.shape = s
-	q.collision_mask = mask
-	q.exclude = [body.get_rid()]
-	q.transform = Transform3D(Basis.IDENTITY, pos + Vector3.UP)
-	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+## Any vehicle (NPC, ego, parked car) within `radius` of `pos`?
+func _occupied(pos: Vector3, radius: float) -> bool:
+	return not network.actor_near(pos + Vector3.UP, radius, self, VEHICLE_KINDS).is_empty()
 
 
 ## Point and direction `dist` meters ahead along the route.
 func _path_point(dist: float) -> Array:
+	var at := _route_at(dist)
+	return network.sample(at[0], at[1])
+
+
+## Just the point `dist` meters ahead along the route.
+func _path_pos(dist: float) -> Vector3:
+	var at := _route_at(dist)
+	return network.point_at(at[0], at[1])
+
+
+## [lane, offset] `dist` meters ahead along the route.
+func _route_at(dist: float) -> Array:
 	var l := lane
 	var o := offset + dist
 	var next := _next
@@ -382,7 +514,7 @@ func _path_point(dist: float) -> Array:
 		l = next.lane
 		var options := network.npc_successors(l)
 		next = options[0] if not options.is_empty() else {}
-	return network.sample(l, o)
+	return [l, o]
 
 
 func _enter_lane(new_lane: RoadLane, new_offset: float) -> void:
@@ -422,8 +554,16 @@ func _try_lane_change() -> void:
 		# and nobody coming up close behind in that lane.
 		var free := true
 		for back in [-5.0, 0.0, 8.0, 16.0]:
-			if _occupied(network.sample(n.lane, off - back)[0], 2.2, 2):
+			if _occupied(network.point_at(n.lane, off - back), 2.2):
 				free = false
+		# Pulling out slowly: whoever comes up behind in that lane must be
+		# able to slow for us comfortably (MOBIL's safety criterion).
+		if free:
+			var nb := _lane_neighbours(n.lane, off)
+			if nb.follow_v >= 0.0:
+				var after := profile.idm(nb.follow_v, network.speed_limit(n.lane), nb.follow_gap, speed)
+				free = nb.follow_gap > 2.0 and after > -profile.safe_decel
+			free = free and nb.lead_gap > 2.0
 		if free:
 			_change_to(n.lane, off)
 			_blocked_time = 0.0
@@ -435,6 +575,7 @@ func _change_to(new_lane: RoadLane, new_offset: float) -> void:
 	_enter_lane(new_lane, new_offset)
 	_lateral = before - network.sample(lane, offset)[0]
 	lane_changes += 1
+	_leader_timer = 0 # look again in the new lane next tick
 
 
 func _update_transform(delta: float) -> void:
@@ -465,3 +606,89 @@ func _fit_body(model: Node3D) -> void:
 	cs.shape = shape
 	cs.position = box.get_center()
 	_half_length = box.size.z / 2.0
+	_half_width = box.size.x / 2.0
+	_box_center = box.get_center()
+
+
+# --- crashes ---------------------------------------------------------------------
+
+## Hit something: stop driving and become a real rigid body carrying the
+## car's velocity (TrafficNetwork calls this; `other_velocity` is what it hit).
+func crash(other_velocity := Vector3.ZERO) -> void:
+	if wrecked:
+		return
+	wrecked = true
+	blocked_by = "stalled"
+	speed = 0.0
+	var v := _vel
+	# The body leaves the lane-following root behind and takes the model with it.
+	body.top_level = true
+	if _model:
+		_model.reparent(body)
+	body.collision_mask = 1 | 2 | 8 | 16
+	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	body.center_of_mass = Vector3(0.0, 0.45, 0.0)
+	var mat := PhysicsMaterial.new()
+	mat.friction = 0.7
+	mat.bounce = 0.05
+	body.physics_material_override = mat
+	body.angular_damp = 1.5
+	body.freeze = false
+	body.linear_velocity = v
+	body.angular_velocity = Vector3(0.0, _yaw_rate, 0.0)
+	_add_hazards()
+	if DisplayServer.get_name() != "headless":
+		CrashFx.spawn(body, (v - other_velocity).length())
+
+
+func _wreck_tick(delta: float) -> void:
+	_wreck_time += delta
+	# The lane-following root follows the body (other code reads its pose).
+	global_transform = body.global_transform
+	if not body.freeze:
+		var vh := body.linear_velocity
+		vh.y = 0.0
+		var s := vh.length()
+		if s > 0.05:
+			# Tyres scrubbing: a deceleration of SCRUB_DECEL, never reversing.
+			var dv := minf(SCRUB_DECEL * delta, s)
+			body.apply_central_impulse(-vh / s * dv * body.mass)
+		if s < 0.2 and body.angular_velocity.length() < 0.15:
+			_rest += delta
+			if _rest > 1.5:
+				# At rest: a static wreck from now on (cheap, and immovable
+				# unless something heavier hits it hard, which we ignore).
+				body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+				body.freeze = true
+		else:
+			_rest = 0.0
+	var on := fmod(_wreck_time, 1.0) < 0.5
+	for h in _hazards:
+		h.visible = on
+	if _wreck_time > TOW_AFTER and Session.config.mode == "free":
+		var seeder := get_tree().get_first_node_in_group("traffic_seeder")
+		if seeder:
+			seeder.respawn_one()
+		queue_free()
+
+
+## Amber blinkers at the four corners of the model (looks only).
+func _add_hazards() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.55, 0.05)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.5, 0.0)
+	mat.emission_energy_multiplier = 6.0
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.22, 0.12, 0.08)
+	mesh.material = mat
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = _box_center + Vector3(sx * (_half_width - 0.15), 0.05, sz * (_half_length + 0.02))
+			body.add_child(mi)
+			_hazards.append(mi)
