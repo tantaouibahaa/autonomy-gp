@@ -1,7 +1,7 @@
 class_name Lidar
 extends Node3D
 
-## A planar lidar built from a fan of RayCast3D beams. Each physics frame the
+## A planar lidar: a fan of ray queries. Each physics frame the
 ## beams are cast and the returns are stored in `hits`. The class of each return
 ## comes from the collision layer it hit (vehicles, pedestrians, obstacles,
 ## buildings): a ground-truth stand-in for a point-cloud segmentation network.
@@ -34,7 +34,9 @@ var hits: Array = []
 
 ## Own random stream, so sensor noise never shifts the world's (NPC, pedestrian) randomness.
 var rng := RandomNumberGenerator.new()
-var _rays: Array[RayCast3D] = []
+var _query := PhysicsRayQueryParameters3D.new()
+var _ends := PackedVector3Array() # each beam's far end this scan
+var _hit := PackedByteArray() # 1 if the beam hit something
 var _angles := PackedFloat32Array()
 var _step := 0.0
 var _scans := 0
@@ -53,40 +55,41 @@ func _ready() -> void:
 		else:
 			a = deg_to_rad(-fov_deg / 2.0 + fov_deg * i / maxf(beams - 1, 1))
 		_angles.append(a)
-		var ray := RayCast3D.new()
-		ray.target_position = Vector3(sin(a), 0.0, cos(a)) * max_range
-		ray.collision_mask = mask
-		ray.enabled = false # cast on demand in scan()
-		if body:
-			ray.add_exception(body)
-		add_child(ray)
-		_rays.append(ray)
+	_query.collision_mask = mask
+	if body:
+		_query.exclude = [body.get_rid()]
 	_step = TAU / beams if fov_deg >= 359.0 else deg_to_rad(fov_deg) / maxf(beams - 1, 1)
+	_ends.resize(beams)
+	_hit.resize(beams)
 	set_show_debug(show_debug)
 
 
-## Cast every beam now and refresh `hits`.
+## Cast every beam now and refresh `hits`. One direct ray query per beam
+## (no RayCast3D nodes).
 func scan() -> void:
 	hits.clear()
 	_scans += 1
-	if interleave:
-		var shift := _step * 0.5 * (_scans % 2)
-		for i in _rays.size():
-			var a := _angles[i] + shift
-			_rays[i].target_position = Vector3(sin(a), 0.0, cos(a)) * max_range
-	var origin := global_position
-	for ray in _rays:
-		ray.force_raycast_update()
+	var shift := _step * 0.5 * (_scans % 2) if interleave else 0.0
+	var xf := global_transform
+	var origin := xf.origin
+	var space := get_world_3d().direct_space_state
+	_query.from = origin
+	for i in _angles.size():
+		var a := _angles[i] + shift
+		var far := xf * (Vector3(sin(a), 0.0, cos(a)) * max_range)
+		_ends[i] = far
 		if ghost_rate > 0.0 and rng.randf() < ghost_rate:
-			var far := ray.to_global(ray.target_position)
 			var g := origin.lerp(far, rng.randf_range(0.05, 0.6))
 			hits.append({point = g, collider = null, cls = "unknown", distance = g.distance_to(origin)})
-		if not ray.is_colliding() or (dropout > 0.0 and rng.randf() < dropout):
+		_query.to = far
+		var res := space.intersect_ray(_query)
+		_hit[i] = 0 if res.is_empty() else 1
+		if res.is_empty() or (dropout > 0.0 and rng.randf() < dropout):
 			continue
-		var collider := ray.get_collider()
+		var collider: Object = res.collider
 		if collider == null:
 			continue
-		var p := ray.get_collision_point()
+		var p: Vector3 = res.position
 		if range_noise > 0.0 or angle_noise_deg > 0.0:
 			var d := p - origin
 			var r := d.length()
@@ -134,10 +137,10 @@ func _draw() -> void:
 	for h in hits:
 		hit_set[h.point] = true
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _mat_miss)
-	for ray in _rays:
-		if not ray.is_colliding():
+	for i in _ends.size():
+		if not _hit[i]:
 			_mesh.surface_add_vertex(origin)
-			_mesh.surface_add_vertex(ray.to_global(ray.target_position))
+			_mesh.surface_add_vertex(_ends[i])
 	_mesh.surface_add_vertex(origin) # a surface needs at least one line
 	_mesh.surface_add_vertex(origin)
 	_mesh.surface_end()

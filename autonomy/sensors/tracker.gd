@@ -85,14 +85,21 @@ var _next_id := 1
 ## `clustering` and `sensor` given, fragments of one tracked object are
 ## merged first.
 func step(detections: Array, dt: float, now: float, clustering: Clustering = null, sensor := Vector3.ZERO) -> void:
+	var t0 := Prof.begin()
 	for tr in tracks:
 		_predict(tr, dt)
 		tr.age += dt
 		tr.unseen += dt
 		tr.still = tr.still + dt if tr.vel().length() < 0.4 else 0.0
+	Prof.end("trk.predict", t0)
+	t0 = Prof.begin()
 	if clustering:
 		detections = _merge_fragments(detections, clustering, sensor)
+	Prof.end("trk.fragments", t0)
+	t0 = Prof.begin()
 	var assign := _associate(detections)
+	Prof.end("trk.associate", t0)
+	t0 = Prof.begin()
 	var used := {}
 	for i in tracks.size():
 		var j := assign[i]
@@ -103,7 +110,10 @@ func step(detections: Array, dt: float, now: float, clustering: Clustering = nul
 	for j in detections.size():
 		if not j in used:
 			tracks.append(_new_track(detections[j], now))
+	Prof.end("trk.update", t0)
+	t0 = Prof.begin()
 	_merge_duplicates()
+	Prof.end("trk.duplicates", t0)
 	# Coast unseen tracks' points along with them; drop stale tracks.
 	var keep := []
 	for tr in tracks:
@@ -195,18 +205,30 @@ func _associate(dets: Array) -> PackedInt32Array:
 	for tr in tracks:
 		var row := PackedFloat64Array()
 		row.resize(dets.size())
-		var P2: Array = tr.pos_cov()
+		var p00: float = tr.P[0][0]
+		var p01: float = tr.P[0][1]
+		var p10: float = tr.P[1][0]
+		var p11: float = tr.P[1][1]
+		var tx: float = tr.x[0]
+		var tz: float = tr.x[1]
 		for j in dets.size():
 			var d: Dictionary = dets[j]
 			row[j] = 1e9
 			if d.cls != tr.cls:
 				continue
-			var r := _r(d)
-			var Si := Mat.inv2(Mat.add(P2, Mat.eye(2, r * r)))
-			var y := Vector2(d.pos.x - tr.x[0], d.pos.z - tr.x[1])
+			var y := Vector2(d.pos.x - tx, d.pos.z - tz)
 			if y.length() > maxf(MAX_JUMP, d.get("extent", 0.0)):
 				continue
-			var m2: float = y.x * (Si[0][0] * y.x + Si[0][1] * y.y) + y.y * (Si[1][0] * y.x + Si[1][1] * y.y)
+			# Innovation covariance S = P_pos + r^2 I, inverted in closed form.
+			var r := _r(d)
+			var a := p00 + r * r
+			var b := p01
+			var c := p10
+			var e := p11 + r * r
+			var det := a * e - b * c
+			if absf(det) < 1e-12:
+				continue
+			var m2: float = (y.x * (e * y.x - b * y.y) + y.y * (-c * y.x + a * y.y)) / det
 			if m2 <= GATE:
 				row[j] = m2
 		cost.append(row)
@@ -241,17 +263,43 @@ func _predict(tr: Track, dt: float) -> void:
 	if tr.model == "ctrv":
 		_predict_ctrv(tr, dt)
 		return
-	var F := Mat.eye(4)
-	F[0][2] = dt
-	F[1][3] = dt
+	# Constant velocity: x' = F x, P' = F P F^T + Q with F = [[I, dt I], [0, I]],
+	# written out (F is sparse) instead of general matrix products.
+	tr.x[0] += dt * tr.x[2]
+	tr.x[1] += dt * tr.x[3]
 	var q: float = pow(Q_ACCEL.get(tr.cls, 2.0), 2)
 	var dt2 := dt * dt
-	var dt3 := dt2 * dt / 2.0
-	var dt4 := dt2 * dt2 / 4.0
-	var Q := [PackedFloat64Array([dt4 * q, 0, dt3 * q, 0]), PackedFloat64Array([0, dt4 * q, 0, dt3 * q]),
-			PackedFloat64Array([dt3 * q, 0, dt2 * q, 0]), PackedFloat64Array([0, dt3 * q, 0, dt2 * q])]
-	tr.x = Mat.mul_vec(F, tr.x)
-	tr.P = Mat.sym(Mat.add(Mat.mul(Mat.mul(F, tr.P), Mat.t(F)), Q))
+	var dt3 := dt2 * dt / 2.0 * q
+	var dt4 := dt2 * dt2 / 4.0 * q
+	var P: Array = tr.P
+	# FP: rows 0, 1 gain dt * rows 2, 3.
+	var fp := []
+	for i in 4:
+		var row := PackedFloat64Array(P[i])
+		if i < 2:
+			var lo: PackedFloat64Array = P[i + 2]
+			for j in 4:
+				row[j] += dt * lo[j]
+		fp.append(row)
+	var out := []
+	for i in 4:
+		var r: PackedFloat64Array = fp[i]
+		var row := PackedFloat64Array([r[0] + dt * r[2], r[1] + dt * r[3], r[2], r[3]])
+		out.append(row)
+	out[0][0] += dt4
+	out[1][1] += dt4
+	out[0][2] += dt3
+	out[2][0] += dt3
+	out[1][3] += dt3
+	out[3][1] += dt3
+	out[2][2] += dt2 * q
+	out[3][3] += dt2 * q
+	for i in 4:
+		for j in range(i + 1, 4):
+			var m: float = (out[i][j] + out[j][i]) / 2.0
+			out[i][j] = m
+			out[j][i] = m
+	tr.P = out
 
 
 ## CTRV process model for one (augmented) sigma point.
@@ -275,59 +323,109 @@ static func ctrv(s: PackedFloat64Array, dt: float) -> PackedFloat64Array:
 
 
 func _predict_ctrv(tr: Track, dt: float) -> void:
-	var n := 5
-	var na := 7
+	const n := 5
+	const na := 7
 	var lam := 3.0 - na
-	# Augmented state and covariance (process noise as extra dimensions).
-	var xa := PackedFloat64Array(tr.x)
-	xa.append_array([0.0, 0.0])
-	var Pa := Mat.zeros(na, na)
-	for i in n:
-		for j in n:
-			Pa[i][j] = tr.P[i][j]
-	Pa[5][5] = CTRV_Q_ACCEL * CTRV_Q_ACCEL
-	Pa[6][6] = CTRV_Q_YAWACC * CTRV_Q_YAWACC
-	var L := Mat.cholesky(Pa)
 	var k := sqrt(lam + na)
-	var sig := [ctrv(xa, dt)]
-	for i in na:
-		var plus := PackedFloat64Array(xa)
-		var minus := PackedFloat64Array(xa)
-		for r in na:
-			plus[r] += k * L[r][i]
-			minus[r] -= k * L[r][i]
-		sig.append(ctrv(plus, dt))
-		sig.append(ctrv(minus, dt))
+	# The augmented covariance is block diagonal (state, then the two process
+	# noises), so its Cholesky factor is chol(P) next to sqrt(noise).
+	var L := PackedFloat64Array()
+	L.resize(n * n)
+	var P: Array = tr.P
+	for j in n:
+		var sum: float = P[j][j]
+		for c in j:
+			sum -= L[j * n + c] * L[j * n + c]
+		var d := sqrt(maxf(sum, 1e-12))
+		L[j * n + j] = d
+		for i in range(j + 1, n):
+			var s2: float = P[i][j]
+			for c in j:
+				s2 -= L[i * n + c] * L[j * n + c]
+			L[i * n + j] = s2 / d
+	# Sigma points through the CTRV model, stored flat: 15 points x 5.
+	var sig := PackedFloat64Array()
+	sig.resize((2 * na + 1) * n)
+	var base := tr.x
+	var pt := PackedFloat64Array()
+	pt.resize(na)
+	for sidx in 2 * na + 1:
+		for r in n:
+			pt[r] = base[r]
+		pt[5] = 0.0
+		pt[6] = 0.0
+		if sidx > 0:
+			var col := (sidx - 1) / 2
+			var sgn := k if (sidx - 1) % 2 == 0 else -k
+			if col < n:
+				for r in n:
+					pt[r] += sgn * L[r * n + col]
+			elif col == 5:
+				pt[5] = sgn * CTRV_Q_ACCEL
+			else:
+				pt[6] = sgn * CTRV_Q_YAWACC
+		var px := pt[0]
+		var pz := pt[1]
+		var v := pt[2]
+		var psi := pt[3]
+		var w := pt[4]
+		var nacc := pt[5]
+		var nw := pt[6]
+		if absf(w) > 1e-3:
+			px += v / w * (sin(psi + w * dt) - sin(psi))
+			pz += v / w * (-cos(psi + w * dt) + cos(psi))
+		else:
+			px += v * cos(psi) * dt
+			pz += v * sin(psi) * dt
+		px += 0.5 * dt * dt * cos(psi) * nacc
+		pz += 0.5 * dt * dt * sin(psi) * nacc
+		var o := sidx * n
+		sig[o] = px
+		sig[o + 1] = pz
+		sig[o + 2] = v + dt * nacc
+		sig[o + 3] = psi + w * dt + 0.5 * dt * dt * nw
+		sig[o + 4] = w + dt * nw
 	var w0 := lam / (lam + na)
 	var wi := 0.5 / (lam + na)
 	# Mean, with the heading averaged as residuals from the centre point.
 	var x := PackedFloat64Array()
 	x.resize(n)
-	var ref: float = sig[0][3]
+	var ref: float = sig[3]
 	var dpsi := 0.0
-	for s in sig.size():
-		var w := w0 if s == 0 else wi
-		for r in n:
-			if r != 3:
-				x[r] += w * sig[s][r]
-		dpsi += w * wrapf(sig[s][3] - ref, -PI, PI)
+	for sidx in 2 * na + 1:
+		var w := w0 if sidx == 0 else wi
+		var o := sidx * n
+		x[0] += w * sig[o]
+		x[1] += w * sig[o + 1]
+		x[2] += w * sig[o + 2]
+		x[4] += w * sig[o + 4]
+		dpsi += w * wrapf(sig[o + 3] - ref, -PI, PI)
 	x[3] = wrapf(ref + dpsi, -PI, PI)
-	var P := Mat.zeros(n, n)
-	for s in sig.size():
-		var w := w0 if s == 0 else wi
-		var d := PackedFloat64Array()
-		d.resize(n)
+	var C := PackedFloat64Array()
+	C.resize(n * n)
+	var d := PackedFloat64Array()
+	d.resize(n)
+	for sidx in 2 * na + 1:
+		var w := w0 if sidx == 0 else wi
+		var o := sidx * n
 		for r in n:
-			d[r] = sig[s][r] - x[r]
+			d[r] = sig[o + r] - x[r]
 		d[3] = wrapf(d[3], -PI, PI)
 		for r in n:
-			for c in n:
-				P[r][c] += w * d[r] * d[c]
-	# A small floor keeps P positive definite despite the negative centre weight.
+			var wr := w * d[r]
+			for c in range(r, n):
+				C[r * n + c] += wr * d[c]
+	var out := []
 	for r in n:
-		P[r][r] += 1e-6
+		var row := PackedFloat64Array()
+		row.resize(n)
+		for c in n:
+			row[c] = C[r * n + c] if c >= r else C[c * n + r]
+		# A small floor keeps P positive definite despite the negative centre weight.
+		row[r] += 1e-6
+		out.append(row)
 	tr.x = x
-	tr.P = Mat.sym(P)
+	tr.P = out
 
 
 # --- update ---------------------------------------------------------------------

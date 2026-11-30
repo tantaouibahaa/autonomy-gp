@@ -31,6 +31,7 @@ var _yaw := 0.0
 var _yaw_set := false
 
 const TURN_RATE := 8.0
+const VISIBLE_RANGE := 120.0
 const WALK := "Walk"
 const RUN := "Run"
 const IDLE := "Idle_Neutral"
@@ -41,6 +42,7 @@ const RUN_ABOVE := 2.0
 
 var _model_scale := 1.0
 var _model: Node3D
+var _playing := ""
 
 
 func _ready() -> void:
@@ -64,11 +66,32 @@ func _ready() -> void:
 			# Start the cycles out of step, so a crowd doesn't march in sync.
 			_anim.play(IDLE)
 			_anim.seek(looks.randf() * _anim.current_animation_length, true)
+		_setup_lod(model)
 	global_position = network.ring_point(ring, s)
 	_play(WALK)
 
 
+## Far away: not drawn (fading out over the last 15 m). Off screen: the
+## skeleton stops animating. Looks only.
+func _setup_lod(model: Node3D) -> void:
+	for mi: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
+		mi.visibility_range_end = VISIBLE_RANGE
+		mi.visibility_range_end_margin = 15.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	var notifier := VisibleOnScreenNotifier3D.new()
+	notifier.aabb = AABB(Vector3(-0.5, 0.0, -0.5), Vector3(1.0, 2.0, 1.0))
+	add_child(notifier)
+	notifier.screen_entered.connect(func(): if _anim: _anim.active = true)
+	notifier.screen_exited.connect(func(): if _anim: _anim.active = false)
+
+
 func _physics_process(delta: float) -> void:
+	var t0 := Prof.begin()
+	_tick(delta)
+	Prof.end("pedestrians", t0)
+
+
+func _tick(delta: float) -> void:
 	match state:
 		State.WALK:
 			_walk(delta)
@@ -165,8 +188,9 @@ func _cross(delta: float) -> void:
 ## Walking faster than a brisk walk switches to the run cycle. Either cycle
 ## is sped up or slowed down to the actual speed, so feet don't slide.
 func _play(anim_name: String) -> void:
-	if _anim == null:
+	if _anim == null or anim_name == _playing:
 		return
+	_playing = anim_name
 	if anim_name == WALK and _speed > RUN_ABOVE:
 		anim_name = RUN
 	if not _anim.has_animation(anim_name):

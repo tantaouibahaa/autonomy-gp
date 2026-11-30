@@ -65,6 +65,7 @@ func update(delta: float) -> void:
 	visible_truth.clear()
 	var by_body := {} # id -> Array[Vector3], for the ground-truth association mode
 	var cls_of := {}
+	var t0 := Prof.begin()
 	for lidar in _lidars:
 		lidar.scan()
 		for h in lidar.hits:
@@ -83,14 +84,19 @@ func update(delta: float) -> void:
 			if d < best:
 				best = d
 				shapecast_hit = {point = p, distance = d, cls = Lidar.classify(c)}
+	Prof.end("ego.lidar", t0)
 	if ground_truth_association:
 		_oracle(by_body, cls_of, delta)
 		return
 	var sensor: Vector3 = pose_correction * (_lidars[-1].global_position if not _lidars.is_empty() else get_parent().global_position)
+	t0 = Prof.begin()
 	detections = clustering.detect(points, sensor)
+	Prof.end("ego.clustering", t0)
+	t0 = Prof.begin()
 	var before: int = tracker._next_id
 	tracker.step(detections, delta, _time, clustering, sensor)
 	objects = tracker.objects(sensor.y - 0.5)
+	Prof.end("ego.tracker", t0)
 	_births += tracker._next_id - before
 
 
