@@ -233,6 +233,11 @@ static func severity(r: Dictionary) -> float:
 	if actor >= 0.0:
 		s += 2.0 * maxf(0.0, 5.0 - actor)
 	s += maxf(r.get("max_decel", 0.0), 0.0) / 4.0
+	s += 20.0 * minf(maxf(r.get("off_road_time", 0.0), 0.0), 5.0)
+	# Comfort: unforced stops and stopping to change lanes are what make a
+	# passenger (and everyone behind) nervous.
+	s += 2.0 * maxf(r.get("unforced_stops", 0), 0) + 3.0 * maxf(r.get("lane_change_stops", 0), 0)
+	s += maxf(r.get("lat_accel_max", 0.0) - 3.0, 0.0) * 2.0
 	return snappedf(s, 0.01)
 
 
@@ -248,6 +253,8 @@ static func categories(r: Dictionary) -> Array:
 			out.append("red_light")
 		elif "lane deviation" in f:
 			out.append("lane_deviation")
+		elif "off road" in f:
+			out.append("off_road")
 		elif "goal" in f or "watchdog" in f:
 			out.append("did_not_finish")
 	return out

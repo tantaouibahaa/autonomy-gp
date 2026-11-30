@@ -40,6 +40,29 @@ var perc_pos_sq := 0.0
 var perc_vel_sq := 0.0
 var perc_matches := 0
 var perc_vel_matches := 0
+## Comfort: lateral acceleration (v * yaw rate, low-passed) and its jerk,
+## steering-wheel rate, and how often / how long the car stood still.
+var lat_accel_max := 0.0
+var lat_accel_rms := 0.0
+var lat_jerk_max := 0.0
+var lat_jerk_rms := 0.0
+var steer_rate_max := 0.0
+var time_stopped := 0.0
+var stops := 0
+## Stops with nothing that obliges one (no lead within 15 m, no pedestrian
+## near the front, no red light ahead, no other car close by).
+var unforced_stops := 0
+## Stops made while the route's next step is a lane change.
+var lane_change_stops := 0
+## Slowest speed at the start of a lane change (INF: none made).
+var lane_change_min_speed := INF
+var lane_changes := 0
+## Seconds with the car more than OFF_ROAD m from every lane.
+var off_road_time := 0.0
+## NPC-on-NPC crashes seen during the run (world events, not ego failures).
+var npc_crashes := 0
+var npc_crash_log: Array = []
+var lane_dev_where := ""
 
 var _ego: VehicleBody3D
 var _network: TrafficNetwork
@@ -66,7 +89,18 @@ var _seen := {}
 const VISIBLE_FOR := 0.5
 var _frame := 0
 
+var _lat_filt := 0.0
+var _lat_prev := NAN
+var _lat_sq := 0.0
+var _latj_sq := 0.0
+var _lat_n := 0
+var _steer_prev := NAN
+var _moving := false
+var _was_blending := false
+var _lead_gap := INF
+
 const TTC_CRITICAL := 1.5
+const OFF_ROAD := 2.5
 const HARD_BRAKE := 4.0
 
 
@@ -74,6 +108,21 @@ func attach(ego: VehicleBody3D, network: TrafficNetwork) -> void:
 	_ego = ego
 	_network = network
 	ego.collided.connect(_on_collided)
+	network.crash.connect(_on_crash)
+
+
+func _on_crash(a: Node3D, b: Node3D, closing: float) -> void:
+	if b.is_in_group("ego"):
+		return
+	npc_crashes += 1
+	if npc_crash_log.size() < 20:
+		npc_crash_log.append({time = snappedf(time, 0.1), closing = snappedf(closing, 0.1),
+				a = _crash_desc(a), b = _crash_desc(b), at = a.global_position.snapped(Vector3.ONE)})
+
+
+static func _crash_desc(c: Node3D) -> String:
+	return "%s v=%.1f lat=%.1f blocked=%s lc=%d%s" % [c.lane.name if c.lane else "-", c.speed, c._lateral.length(),
+			c.blocked_by, c.lane_changes, " red" if c._running_red else ""]
 
 
 func _on_collided(body: Node) -> void:
@@ -88,7 +137,8 @@ func _on_collided(body: Node) -> void:
 		collision_log.append({time = snappedf(time, 0.01), what = String(body.get_parent().name if body.name == "Body" else body.name),
 				cls = Lidar.classify(body), speed = snappedf(_ego.speed(), 0.01),
 				# where the other body was, in the car's frame (+z ahead, +x left)
-				where = [snappedf(rel.x, 0.1), snappedf(rel.z, 0.1)]})
+				where = [snappedf(rel.x, 0.1), snappedf(rel.z, 0.1)],
+				npc = _crash_desc(body.get_parent()) if body.get_parent() and "lane" in body.get_parent() else ""})
 	_last_hit[id] = time
 
 
@@ -115,6 +165,7 @@ func _physics_process(delta: float) -> void:
 			jerk_rms = sqrt(_jerk_sq / _jerk_n)
 		_a_prev = _a_filt
 	_v_prev = v
+	_comfort(v, delta)
 
 	var ap: Autopilot = _ego.autopilot
 	if ap.ekf and ap.ekf.initialized:
@@ -136,6 +187,9 @@ func _physics_process(delta: float) -> void:
 		var off := lane.curve.get_closest_offset(lane.to_local(p))
 		var q: Vector3 = _network.sample(lane, off)[0] + ap.loc.blend_at(off)
 		var dev := Vector2(q.x - p.x, q.z - p.z).length()
+		if dev > lane_dev_max:
+			lane_dev_where = "%s/%s off %.0f v %.1f st %s blend %s t %.1f" % [lane.get_parent().name, lane.name, off, v,
+					ap.behaviour.state_name(), ap.loc.blending(), time]
 		lane_dev_max = maxf(lane_dev_max, dev)
 		_dev_sum += dev
 		_dev_n += 1
@@ -143,9 +197,81 @@ func _physics_process(delta: float) -> void:
 		_check_signal(ap.loc.lane())
 		var st := ap.behaviour.state_name()
 		states[st] = states.get(st, 0.0) + delta
+		_lead_gap = INF
 		if ap.path:
 			_check_lead(ap.path, v, delta)
+		_check_stops(ap, v, delta)
+	if _frame % 6 == 0:
+		var near := _network.nearest(_ego.global_position, OFF_ROAD + 4.0)
+		if near.is_empty() or near.distance > OFF_ROAD:
+			off_road_time += 6.0 * delta
 	_check_pedestrians()
+
+
+func _comfort(v: float, delta: float) -> void:
+	var st: float = _ego.steering
+	if not is_nan(_steer_prev):
+		steer_rate_max = maxf(steer_rate_max, absf(st - _steer_prev) / delta)
+	_steer_prev = st
+	if absf(v) < 0.5:
+		_lat_prev = NAN
+		return
+	var lat := v * _ego.angular_velocity.y
+	_lat_filt = lerpf(_lat_filt, lat, clampf(delta / 0.25, 0.0, 1.0))
+	lat_accel_max = maxf(lat_accel_max, absf(_lat_filt))
+	_lat_sq += _lat_filt * _lat_filt
+	_lat_n += 1
+	lat_accel_rms = sqrt(_lat_sq / _lat_n)
+	if not is_nan(_lat_prev):
+		var j := (_lat_filt - _lat_prev) / delta
+		lat_jerk_max = maxf(lat_jerk_max, absf(j))
+		_latj_sq += j * j
+		lat_jerk_rms = sqrt(_latj_sq / _lat_n)
+	_lat_prev = _lat_filt
+
+
+func _check_stops(ap: Autopilot, v: float, delta: float) -> void:
+	var blending := ap.loc.blending()
+	if blending and not _was_blending:
+		lane_changes += 1
+		lane_change_min_speed = minf(lane_change_min_speed, absf(v))
+	_was_blending = blending
+	if ap.behaviour.state == Behaviour.State.ARRIVED:
+		return
+	if absf(v) < 0.3:
+		time_stopped += delta
+		if _moving:
+			_moving = false
+			stops += 1
+			if ap.loc.next_step().get("kind", "") == "change":
+				lane_change_stops += 1
+			if not _stop_is_forced(ap):
+				unforced_stops += 1
+	elif absf(v) > 2.0:
+		_moving = true
+
+
+func _stop_is_forced(ap: Autopilot) -> bool:
+	if _lead_gap < 15.0:
+		return true
+	var xf := _ego.global_transform
+	for ped in get_tree().get_nodes_in_group("pedestrians"):
+		var local: Vector3 = xf.affine_inverse() * (ped as Node3D).global_position
+		if local.z > -2.0 and local.z < 14.0 and absf(local.x) < 5.0:
+			return true
+	for car in get_tree().get_nodes_in_group("cars"):
+		if car.visible and (car as Node3D).global_position.distance_to(xf.origin) < 25.0:
+			return true
+	# A signal ahead that is not green (current lane or the next one).
+	var lanes := [ap.loc.lane()]
+	if not ap.loc.next_step().is_empty():
+		lanes.append(ap.loc.next_step().lane)
+	for lane: RoadLane in lanes:
+		if lane.has_meta("signal"):
+			var c: TrafficLightController = lane.get_meta("signal")
+			if c.get_state(lane.get_meta("arm")) != TrafficLightController.Light.GREEN:
+				return true
+	return false
 
 
 ## Match confirmed tracks to the bodies the sensors hit this frame (Hungarian,
@@ -234,6 +360,8 @@ func _check_lead(path: RefPath, v: float, delta: float) -> void:
 			lead.v = 0.0
 			lead.same_way = true
 			best = lead
+	if not best.is_empty():
+		_lead_gap = best.gap
 	if best.is_empty() or v < 0.5:
 		return
 	var t := Safety.ttc(best.gap, v, best.v)
@@ -320,4 +448,19 @@ func to_dict() -> Dictionary:
 		perc_idsw = perc_idsw,
 		perc_pos_rmse = snappedf(sqrt(perc_pos_sq / perc_matches), 0.001) if perc_matches > 0 else -1.0,
 		perc_vel_rmse = snappedf(sqrt(perc_vel_sq / perc_vel_matches), 0.001) if perc_vel_matches > 0 else -1.0,
+		lat_accel_max = snappedf(lat_accel_max, 0.01),
+		lat_accel_rms = snappedf(lat_accel_rms, 0.01),
+		lat_jerk_max = snappedf(lat_jerk_max, 0.01),
+		lat_jerk_rms = snappedf(lat_jerk_rms, 0.01),
+		steer_rate_max = snappedf(steer_rate_max, 0.01),
+		time_stopped = snappedf(time_stopped, 0.1),
+		stops = stops,
+		unforced_stops = unforced_stops,
+		lane_change_stops = lane_change_stops,
+		lane_changes = lane_changes,
+		lane_change_min_speed = snappedf(lane_change_min_speed, 0.01) if lane_change_min_speed < INF else -1.0,
+		off_road_time = snappedf(off_road_time, 0.1),
+		npc_crashes = npc_crashes,
+		npc_crash_log = npc_crash_log,
+		lane_dev_where = lane_dev_where,
 	}

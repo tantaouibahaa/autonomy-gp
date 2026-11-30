@@ -18,6 +18,8 @@ const MIN_PED_DISTANCE := 1.0
 ## must keep passing), found, failures}.
 const REGRESSIONS_PATH := "res://autonomy/scenarios/regressions.json"
 const MAX_LANE_DEVIATION := 1.5
+## Seconds the car may spend more than 2.5 m from every lane.
+const MAX_OFF_ROAD_TIME := 1.0
 
 ## Knobs every scenario has: the traffic mix and how much traffic.
 const GLOBAL_PARAMS := {aggressive_share = 0.15, car_count = 50}

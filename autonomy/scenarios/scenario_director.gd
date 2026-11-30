@@ -228,6 +228,8 @@ func _finish(how: String) -> void:
 		failures.append("pedestrian too close (%.2f m)" % m.min_ped_distance)
 	if m.lane_dev_max > Scenarios.MAX_LANE_DEVIATION:
 		failures.append("lane deviation %.2f m" % m.lane_dev_max)
+	if m.off_road_time > Scenarios.MAX_OFF_ROAD_TIME:
+		failures.append("off road %.1f s" % m.off_road_time)
 	result = {
 		scenario = def.name,
 		seed = seed_value,
@@ -269,6 +271,11 @@ func _spawn_npcs(spots: Array, kind := "", factor := -1.0) -> Array:
 	for spot in spots:
 		var lane := city.get_node(spot[0]) as RoadLane
 		var pos: Vector3 = network.sample(lane, spot[1])[0]
+		# Make room: no seeded car where a scripted one is placed.
+		for other in network.cars().duplicate():
+			if is_instance_valid(other) and other.global_position.distance_to(pos) < 9.0:
+				network.unregister_car(other)
+				other.queue_free()
 		var car = vehicles.add_actor(pos, lane)
 		if car:
 			car.place(network, lane, spot[1])
@@ -282,11 +289,19 @@ func _spawn_npcs(spots: Array, kind := "", factor := -1.0) -> Array:
 
 
 func _trace(delta: float) -> void:
+	if Session.trace and ego.autopilot.behaviour.accel_cmd < -3.0 and fmod(time, 0.25) < delta:
+		var b: Dictionary = ego.autopilot.behaviour.acc_binding
+		var o: Dictionary = b.get("obj", {})
+		var rel: Vector3 = ego.global_transform.affine_inverse() * o.pos if not o.is_empty() else Vector3.ZERO
+		print("   brake t=%.2f cmd=%.1f v=%.1f by %s dist=%.1f v_end=%.1f obj rel=(%.1f, %.1f) vel=%s" % [time,
+				ego.autopilot.behaviour.accel_cmd, ego.speed(), b.get("label", "?"), b.get("dist", b.get("s", -1)),
+				b.get("v_end", -1), rel.x, rel.z, o.get("vel", Vector3.ZERO).snapped(Vector3.ONE * 0.1)])
 	if Session.trace and fmod(time, 1.0) < delta:
 		var ap: Autopilot = ego.autopilot
-		print("t=%5.1f pos=%s v=%5.2f tgt=%5.2f a=%+.2f st=%s (%s) lane=%s off=%.1f err=%.2f objs=%d" % [time,
+		print("t=%5.1f pos=%s v=%5.2f tgt=%5.2f a=%+.2f cmd=%+.2f st=%s (%s) sup=%s hd=%.0f slot=%.1f/%.1f lane=%s off=%.1f err=%.2f objs=%d" % [time,
 				ego.global_position.snapped(Vector3.ONE * 0.1), ego.speed(), ap.behaviour.target_speed, ap.accel,
-				ap.behaviour.state_name(), ap.behaviour.reason,
+				ap.behaviour.accel_cmd, ap.behaviour.state_name(), ap.behaviour.reason, ap.supervisor.mode_name(),
+				rad_to_deg(ap.heading_error), minf(ap._slot_accel, 9), minf(ap.behaviour.merge_slot_accel, 9),
 				ap.loc.lane().name if ap.loc.has_route() else "-", ap.loc.offset, ap.loc.lane_error, ap.perception.objects.size()])
 		if ap.ekf and ap.use_ekf:
 			var tf := ego.global_basis.z

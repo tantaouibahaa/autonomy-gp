@@ -76,6 +76,9 @@ func _enter_tree() -> void:
 	var args := OS.get_cmdline_user_args()
 	batch = "--race" in args or "--scenarios" in args or "--fuzz" in args or "--jobfile" in args
 	# --demo <scenario>: play one scenario with the lidar view on (for captures).
+	# --seed N: a fixed seed for interactive runs too (free drive, --bench).
+	if not batch and _arg(args, "--seed") != "":
+		config.seed = int(_arg(args, "--seed"))
 	var demo := _arg(args, "--demo")
 	if demo != "" and not batch:
 		config = {mode = "scenario", scenario = demo, seed = int(_arg(args, "--seeds", "1")), laps = 0, params = {}}
@@ -161,10 +164,11 @@ func _next() -> void:
 static func _line(r: Dictionary) -> String:
 	if r.get("mode", "") == "race":
 		return "race: best lap %.2f s" % r.get("best_lap", -1.0)
-	var line := "%-14s seed %-5d %s  t=%6.1fs  coll=%d  red=%d  ped=%5.2fm  dev=%.2f/%.2fm  jerk=%.1f  ttc=%.1fs  rss=%.1fs" % [
+	var line := "%-14s seed %-5d %s  t=%6.1fs  coll=%d  red=%d  ped=%5.2fm  dev=%.2f/%.2fm  jerk=%.1f  lat=%.1f  stops=%d/%d/%d  ttc=%.1fs  rss=%.1fs" % [
 			r.scenario, r.seed, "PASS" if r.passed else "FAIL", r.time,
 			r.collisions, r.red_light_violations, r.min_ped_distance,
-			r.lane_dev_mean, r.lane_dev_max, r.jerk_rms, r.min_ttc, r.rss_violation_time]
+			r.lane_dev_mean, r.lane_dev_max, r.jerk_rms, r.get("lat_accel_max", -1.0),
+			r.get("stops", -1), r.get("unforced_stops", -1), r.get("lane_change_stops", -1), r.min_ttc, r.rss_violation_time]
 	if r.get("id", "") != "":
 		line = "[%s] " % r.id + line
 	if not r.passed:
@@ -351,7 +355,8 @@ func _run_jobs(jobs: Array, n: int) -> Array:
 			if parsed is Array:
 				for r in parsed:
 					# JSON numbers come back as floats.
-					for k in ["seed", "case", "collisions", "red_light_violations", "hard_brakes", "route_replans"]:
+					for k in ["seed", "case", "collisions", "red_light_violations", "hard_brakes", "route_replans",
+							"stops", "unforced_stops", "lane_change_stops", "lane_changes", "npc_crashes"]:
 						if r.has(k):
 							r[k] = int(r[k])
 				out.append_array(parsed)
@@ -382,7 +387,9 @@ func _write_results() -> void:
 	for r in results:
 		var s: Dictionary = summary.get_or_add(r.scenario, {runs = 0, passed = 0, collisions = 0,
 				red_light_violations = 0, min_ped_distance = INF, lane_dev_max = 0.0, time = 0.0, jerk_rms = 0.0,
-				min_ttc = INF, rss_violation_time = 0.0, hard_brakes = 0})
+				min_ttc = INF, rss_violation_time = 0.0, hard_brakes = 0, lat_accel_max = 0.0, lat_jerk_rms = 0.0,
+				stops = 0, unforced_stops = 0, lane_change_stops = 0, time_stopped = 0.0, off_road_time = 0.0,
+				lane_change_min_speed = INF, npc_crashes = 0})
 		s.runs += 1
 		s.passed += 1 if r.passed else 0
 		s.collisions += maxi(r.collisions, 0)
@@ -396,11 +403,25 @@ func _write_results() -> void:
 			s.min_ttc = minf(s.min_ttc, r.min_ttc)
 		s.rss_violation_time += maxf(r.rss_violation_time, 0.0)
 		s.hard_brakes += maxi(r.hard_brakes, 0)
+		s.lat_accel_max = maxf(s.lat_accel_max, r.get("lat_accel_max", 0.0))
+		s.lat_jerk_rms += r.get("lat_jerk_rms", 0.0)
+		s.stops += int(r.get("stops", 0))
+		s.unforced_stops += int(r.get("unforced_stops", 0))
+		s.lane_change_stops += int(r.get("lane_change_stops", 0))
+		s.time_stopped += r.get("time_stopped", 0.0)
+		s.off_road_time += maxf(r.get("off_road_time", 0.0), 0.0)
+		s.npc_crashes += int(r.get("npc_crashes", 0))
+		if r.get("lane_change_min_speed", -1.0) >= 0.0:
+			s.lane_change_min_speed = minf(s.lane_change_min_speed, r.lane_change_min_speed)
 	for k in summary:
 		var s: Dictionary = summary[k]
 		s.time = snappedf(s.time / s.runs, 0.1)
 		s.jerk_rms = snappedf(s.jerk_rms / s.runs, 0.01)
 		s.rss_violation_time = snappedf(s.rss_violation_time / s.runs, 0.01)
+		s.lat_jerk_rms = snappedf(s.lat_jerk_rms / s.runs, 0.01)
+		s.time_stopped = snappedf(s.time_stopped / s.runs, 0.1)
+		if s.lane_change_min_speed == INF:
+			s.lane_change_min_speed = -1.0
 		if s.min_ped_distance == INF:
 			s.min_ped_distance = -1.0
 		if s.min_ttc == INF:
@@ -417,7 +438,9 @@ func _write_results() -> void:
 	_write_json("scenario_results.json", doc)
 	var cols := ["scenario", "seed", "passed", "time", "reached_goal", "collisions", "red_light_violations",
 			"min_ped_distance", "lane_dev_mean", "lane_dev_max", "jerk_rms", "jerk_max", "max_decel", "distance",
-			"min_ttc", "ttc_critical_time", "rss_violation_time", "rss_min_ratio", "hard_brakes"]
+			"min_ttc", "ttc_critical_time", "rss_violation_time", "rss_min_ratio", "hard_brakes",
+			"lat_accel_max", "lat_jerk_rms", "steer_rate_max", "stops", "unforced_stops", "lane_change_stops",
+			"lane_change_min_speed", "time_stopped", "off_road_time", "npc_crashes"]
 	var path := out_dir.path_join("scenario_results.csv")
 	var csv := FileAccess.open(path, FileAccess.WRITE)
 	csv.store_line(",".join(cols))
