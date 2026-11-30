@@ -5,7 +5,8 @@ extends Node3D
 ## or the time-trial race).
 ##
 ## Keys: T autopilot on/off, 1-9 scenarios, N next scenario, 0 free drive, R race,
-## G new random destination, L lidar view, V stack debug view, C camera, Esc quit.
+## G new random destination, L lidar view, V stack debug view, C camera,
+## F2 graphics quality, F9 save the last 30 s as a replay, Esc quit.
 
 const EGO_SCENE := preload("res://autonomy/ego/ego_car.tscn")
 const CITY_SCENE := preload("res://node_3d.tscn")
@@ -37,6 +38,11 @@ func _enter_tree() -> void:
 	add_child(city)
 	move_child(city, 0)
 	CityLook.apply(city)
+	var gfx := Graphics.saved()
+	var args := OS.get_cmdline_user_args()
+	if args.find("--gfx") >= 0 and args.find("--gfx") + 1 < args.size():
+		gfx = args[args.find("--gfx") + 1]
+	Graphics.apply(get_viewport(), city, gfx)
 
 
 func _ready() -> void:
@@ -47,6 +53,9 @@ func _ready() -> void:
 	if stray:
 		stray.free() # replaced by the ego car below
 	network = city.get_node("TrafficNetwork")
+	if DisplayServer.get_name() != "headless":
+		# Signals build their meshes in _ready: batch once everything is in.
+		_batch.call_deferred()
 
 	var mode: String = Session.config.mode
 	var start: Array = FREE_START
@@ -74,6 +83,21 @@ func _ready() -> void:
 	debug_view.ego = ego
 	add_child(debug_view)
 	hud.seed_value = _seed
+	var args := OS.get_cmdline_user_args()
+	Prof.enabled = "--prof" in args
+	if "--bench" in args and not Session.batch:
+		var bench := Bench.new()
+		bench.name = "Bench"
+		var i := args.find("--bench")
+		if i + 1 < args.size() and args[i + 1].is_valid_float():
+			bench.duration = float(args[i + 1])
+		var c := args.find("--crash-shot")
+		if c >= 0 and c + 1 < args.size():
+			bench.crash_shot = args[c + 1]
+		var j := args.find("--shot")
+		if j >= 0 and j + 1 < args.size():
+			bench.shot = args[j + 1]
+		add_child(bench)
 	if Session.demo_view >= 0:
 		debug_view.visible = "--debug-view" in OS.get_cmdline_user_args()
 		# The beams would bury the debug view: one or the other.
@@ -85,6 +109,10 @@ func _ready() -> void:
 		await network.built
 	await get_tree().physics_frame # let the seeder place its cars first
 	ego.autopilot.setup(network) # the lane graph is complete now
+	if "--dump-merges" in OS.get_cmdline_user_args():
+		_dump_merges()
+		get_tree().quit()
+		return
 	# The stack's own noise sources get seeds derived from the run's, without
 	# drawing from the global stream the world uses.
 	ego.autopilot.ekf = PoseEKF.new(_seed * 7 + 1)
@@ -133,6 +161,23 @@ func _ready() -> void:
 		_:
 			ego.autopilot.arrived.connect(_random_goal)
 			_random_goal()
+	if not Session.batch and recorder == null:
+		# Interactive: always keep the last 30 s, F9 saves them as a replay
+		# (for the "it did something weird and I can't reproduce it" moments).
+		recorder = Recorder.new()
+		recorder.name = "Recorder"
+		recorder.ego = ego
+		recorder.city = city
+		recorder.network = network
+		recorder.keep_seconds = 30.0
+		add_child(recorder)
+
+
+func _batch() -> void:
+	CrashFx.prewarm(self)
+	var vehicles := city.get_node_or_null("RoadManager/vehicles")
+	var n := Batcher.run(city, [vehicles] if vehicles else [])
+	print_verbose("batched %d static meshes" % n)
 
 
 func _place(car: VehicleBody3D, lane: RoadLane, offset: float) -> void:
@@ -140,6 +185,7 @@ func _place(car: VehicleBody3D, lane: RoadLane, offset: float) -> void:
 	var dir: Vector3 = sp[1]
 	dir.y = 0
 	car.global_transform = Transform3D(Basis.looking_at(-dir.normalized(), Vector3.UP), sp[0] + Vector3.UP * 0.35)
+	car.reset_physics_interpolation()
 
 
 func _random_goal() -> void:
@@ -214,5 +260,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			debug_view.visible = not debug_view.visible
 		KEY_C:
 			cam.cycle()
+		KEY_F9:
+			if recorder:
+				var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+				var path := "user://replays/%s_seed%d.json" % [stamp, _seed]
+				DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://replays"))
+				recorder.save(path, {scenario = Session.config.get("scenario", "free"), seed = _seed, passed = true,
+						failures = [], params = {}})
+				hud.flash("Saved the last 30 s: %s" % ProjectSettings.globalize_path(path))
+				print("replay saved: ", ProjectSettings.globalize_path(path))
+		KEY_F2:
+			var p := Graphics.next(Graphics.current)
+			Graphics.apply(get_viewport(), city, p)
+			Graphics.save(p)
+			hud.flash("Graphics: %s" % p)
 		KEY_ESCAPE:
 			get_tree().quit()
+
+
+## --dump-merges: print every merge (debugging the merge geometry).
+func _dump_merges() -> void:
+	var seen := {}
+	for lane in network._merge_of:
+		var rec: Dictionary = network._merge_of[lane]
+		if rec.into in seen:
+			continue
+		seen[rec.into] = true
+		var s := "into %s (at %.1f):" % [city.get_path_to(rec.into), rec.at]
+		for f in rec.feeders:
+			s += "  %s%s end %.0f %.1f m/s" % [city.get_path_to(f.lane), " [through]" if f.lane == rec.through else "",
+					f.end, network.speed_limit(f.lane)]
+		print(s)

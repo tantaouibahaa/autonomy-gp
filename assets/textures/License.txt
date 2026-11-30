@@ -1,0 +1,8 @@
+PBR texture sets from Poly Haven (https://polyhaven.com), CC0 1.0 Universal
+(public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/).
+
+asphalt_02            https://polyhaven.com/a/asphalt_02            (2k)
+concrete_pavement     https://polyhaven.com/a/concrete_pavement     (1k)
+painted_plaster_wall  https://polyhaven.com/a/painted_plaster_wall  (1k)
+red_brick_03          https://polyhaven.com/a/red_brick_03          (1k)
+concrete_wall_008     https://polyhaven.com/a/concrete_wall_008     (1k)

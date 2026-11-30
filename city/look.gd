@@ -10,6 +10,11 @@ extends RefCounted
 
 const SKY_HDR := "res://assets/env/sky_partly_cloudy_2k.hdr"
 const GRASS := "res://assets/env/grass_%s.jpg"
+const TEX := "res://assets/textures/%s/%s_%s.jpg"
+const ROAD_SHADER := preload("res://city/road.gdshader")
+const FACADE_SHADER := preload("res://city/facade.gdshader")
+const FOLIAGE_SHADER := preload("res://city/foliage.gdshader")
+const MARKINGS := "res://addons/road-generator/resources/road_texture.png"
 
 
 static func apply(city: Node) -> void:
@@ -22,6 +27,13 @@ static func apply(city: Node) -> void:
 	var ground: MeshInstance3D = city.get_node_or_null("Ground/Mesh")
 	if ground:
 		ground.material_override = _grass()
+	if DisplayServer.get_name() == "headless":
+		return # nothing below changes anything but pixels
+	_roads(city)
+	_blocks(city)
+	_buildings(city)
+	_road_paint(city)
+	_trees_and_poles(city)
 
 
 static func _environment() -> Environment:
@@ -40,7 +52,7 @@ static func _environment() -> Environment:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.0
 
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
@@ -100,3 +112,108 @@ static func _grass() -> StandardMaterial3D:
 	m.uv1_scale = Vector3.ONE * 0.12 # one tile every ~8 m
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
+
+
+static func _tex(id: String, kind: String) -> Texture2D:
+	return load(TEX % [id, id, kind])
+
+
+## Asphalt with worn paint on every road (the addon's own marking texture
+## becomes the paint mask).
+static func _roads(city: Node) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = ROAD_SHADER
+	m.set_shader_parameter("markings", load(MARKINGS))
+	m.set_shader_parameter("asphalt_albedo", _tex("asphalt_02", "diff"))
+	m.set_shader_parameter("asphalt_normal", _tex("asphalt_02", "nor_gl"))
+	m.set_shader_parameter("asphalt_rough", _tex("asphalt_02", "rough"))
+	for rc in city.find_children("*", "RoadContainer", true, false):
+		rc.material_resource = m
+	for rm in city.find_children("*", "RoadManager", true, false):
+		rm.material_resource = m
+
+
+## City blocks: concrete paving on the sidewalks, grass on the lawns.
+static func _blocks(city: Node) -> void:
+	var pave := StandardMaterial3D.new()
+	pave.albedo_texture = _tex("concrete_pavement", "diff")
+	pave.albedo_color = Color(0.9, 0.89, 0.86)
+	pave.normal_enabled = true
+	pave.normal_texture = _tex("concrete_pavement", "nor_gl")
+	pave.roughness_texture = _tex("concrete_pavement", "rough")
+	pave.uv1_triplanar = true
+	pave.uv1_world_triplanar = true
+	pave.uv1_scale = Vector3.ONE / 2.4
+	pave.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var grass := _grass()
+	for mi: MeshInstance3D in city.find_children("Slab*", "MeshInstance3D", true, false):
+		var src := mi.mesh.surface_get_material(0) as StandardMaterial3D if mi.mesh else null
+		if src == null:
+			continue
+		mi.material_override = grass if src.albedo_color.g > src.albedo_color.r + 0.1 else pave
+
+
+## Kit buildings: facade shader per colour atlas (see facade.gdshader).
+static func _buildings(city: Node) -> void:
+	var cache := {}
+	for mi: MeshInstance3D in city.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or mi.mesh.get_surface_count() == 0:
+			continue
+		var owner_name := String(mi.get_parent().name) if mi.get_parent() else ""
+		if not (owner_name.begins_with("building") or String(mi.name).begins_with("building")):
+			continue
+		var src := mi.mesh.surface_get_material(0) as BaseMaterial3D
+		if src == null or src.albedo_texture == null:
+			continue
+		if not cache.has(src.albedo_texture):
+			var m := ShaderMaterial.new()
+			m.shader = FACADE_SHADER
+			m.set_shader_parameter("atlas", src.albedo_texture)
+			for pair in [["plaster", "painted_plaster_wall"], ["brick", "red_brick_03"], ["concrete", "concrete_wall_008"]]:
+				m.set_shader_parameter(pair[0] + "_albedo", _tex(pair[1], "diff"))
+				m.set_shader_parameter(pair[0] + "_normal", _tex(pair[1], "nor_gl"))
+			cache[src.albedo_texture] = m
+		mi.material_override = cache[src.albedo_texture]
+
+
+## Crosswalks and stop lines: slightly worn white paint, not plastic.
+static func _road_paint(city: Node) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(1.1, 1.1, 1.08)
+	paint.roughness = 0.62
+	paint.albedo_texture = _tex("asphalt_02", "rough")
+	paint.uv1_triplanar = true
+	paint.uv1_world_triplanar = true
+	paint.uv1_scale = Vector3.ONE / 3.0
+	for mi: MeshInstance3D in city.find_children("Stripe*", "MeshInstance3D", true, false):
+		mi.material_override = paint
+	for mi: MeshInstance3D in city.find_children("StopLine*", "MeshInstance3D", true, false):
+		mi.material_override = paint
+
+
+## Natural foliage on the kit trees; street lights and poles in dark painted metal.
+static func _trees_and_poles(city: Node) -> void:
+	var foliage := {}
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.2, 0.21, 0.22)
+	metal.metallic = 0.6
+	metal.roughness = 0.45
+	for mi: MeshInstance3D in city.find_children("*", "MeshInstance3D", true, false):
+		var parent_name := String(mi.get_parent().name) if mi.get_parent() else ""
+		var name := String(mi.name)
+		var is_tree := name.begins_with("tree") or parent_name.begins_with("tree")
+		var is_light := name.begins_with("light") or parent_name.begins_with("light") or parent_name.begins_with("StreetLight")
+		if not (is_tree or is_light) or mi.mesh == null or mi.mesh.get_surface_count() == 0:
+			continue
+		if is_light:
+			mi.material_override = metal
+			continue
+		var src := mi.mesh.surface_get_material(0) as BaseMaterial3D
+		if src == null or src.albedo_texture == null:
+			continue
+		if not foliage.has(src.albedo_texture):
+			var m := ShaderMaterial.new()
+			m.shader = FOLIAGE_SHADER
+			m.set_shader_parameter("atlas", src.albedo_texture)
+			foliage[src.albedo_texture] = m
+		mi.material_override = foliage[src.albedo_texture]
