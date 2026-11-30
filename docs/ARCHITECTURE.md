@@ -139,11 +139,37 @@ Pedestrians are predicted with constant velocity.
 * **Speed: behaviour layer** (`behaviour.gd`):
   * **Constraints.** Each is a stop or slow-down point: speed limit and
     curves, signals (an unseen light counts as red if the car can still
-    stop), roundabout yields, merge gap acceptance, the goal, things in the
+    stop), roundabout yields, merges, the goal, things in the
     corridor, predicted entries into it, and occlusions.
-  * **Choice.** The tightest constraint gives the target speed and the state
+  * **Acceleration: the ACC model** (Kesting, Treiber & Helbing 2010).
+    * Every constraint is a leader: a car moving at its speed, or something
+      standing still (a stop line, a pedestrian, the goal).
+    * The Improved IDM, blended with the constant-acceleration heuristic,
+      gives the acceleration behind each one; the lowest wins.
+    * Slow zones (curves, lower limits, occlusions) lower the desired speed
+      ahead of them instead.
+    * The result is continuous in the gap. A same-speed cut-in 6 m ahead
+      brakes at about 2 m/s², not 8.
+    * The IIDM term is bounded by the brakes (9 m/s²): a predicted cut-in
+      at zero gap otherwise produced -2366 m/s² commands.
+    * This replaced "tightest target speed + PID", whose target jumped from
+      frame to frame.
+  * **State.** The constraint that sets the acceleration names the state
     (`CRUISE`, `FOLLOW`, `STOP_AT_LIGHT`, `YIELD`, `EMERGENCY_BRAKE`,
     `LANE_CHANGE`, `WAIT`, `ARRIVED`).
+  * **Merges: virtual vehicles.**
+    * Cars on the lanes we merge with are projected onto our path by their
+      distance to the join point.
+    * Those that get there first are leaders to follow in.
+    * One beside us at our pace that won't leave a gap is let past (MOBIL's
+      safe deceleration, 3 m/s²).
+    * A faster car never slows us down: on an acceleration lane, slowing
+      for fast traffic is how merges go wrong.
+    * The last resort is waiting at the start of the taper, never inside it.
+    * The final ramp stretch takes the highway's speed.
+  * **Phantom braking.** A predicted crossing only counts if we would be
+    there at the same time; one behind or beside us crosses after we have
+    passed.
   * **Occlusion-aware speed.** Beside a parked car, barrier or other
     occluder next to the lane, on roads up to 60 km/h, the car slows to
     4.5 m/s past its leading edge, so that someone stepping out from behind
@@ -152,19 +178,61 @@ Pedestrians are predicted with constant velocity.
   * **Stop lines** are aimed for 1 m short, leaving room for the
     localization error.
   * **Broken-down vehicles.** Behind a vehicle standing still with no
-    signal, yield or merge to explain it, the car stops 6 m back to leave
-    room to pull out. After 5 s the vehicle is treated as an obstacle and
-    passed.
-  * **Route lane changes** need room on both lanes. A change that can no
-    longer be made triggers a re-plan.
+    signal, yield or merge to explain it, the car stops 8 m back to leave
+    room to pull out. After 3.5 s the vehicle is treated as an obstacle and
+    passed, creeping past once the pull-out has started.
+  * **Route lane changes** are made at speed, like a driver reading the
+    signs:
+    * **Window.** Requested 70 m (town) or 160 m (highway) before they must
+      happen, at the first acceptable gap.
+    * **Gap acceptance** is per tracked object (MOBIL's safety criterion):
+      nothing alongside, and nobody made to brake harder than 2 m/s².
+    * **No gap yet.** The car signals and eases off to slot in behind the
+      moving car that is in the way.
+    * **Lateral move.** A minimum-jerk quintic over about 4.5 s of travel,
+      with zero lateral speed and acceleration at both ends.
+    * **Stopping.** The end of the lane is only a wall once the car is close
+      enough to have to stop for it.
+  * **Junction connectors** are quintic Hermite curves with zero curvature
+    at both ends, so there is no steering step entering or leaving a turn.
+    Curve speeds use 2.2 m/s² of lateral acceleration in town and 2.6 on
+    the highway.
+* **Supervisor** (`supervisor.gd`): a minimal-risk-manoeuvre layer over the
+  planner.
+  * **Drifting** off the path (over 1 m or 15°) caps the speed.
+  * **MRM.** Far off it (over 4 m, or 75° of heading error), or after a
+    collision, the car makes a controlled stop with hazard lights on.
+  * **Recovery.** It then re-localizes, only onto lanes it faces along, and
+    rejoins at walking pace.
+  * **Stranded.** If no such lane is within reach, it stays parked with the
+    hazards on.
+  * **Why.** Before this layer, a car knocked off the highway kept chasing a
+    pure-pursuit target inside its own turning circle at cruise speed, and
+    circled off-road for ever. The fuzzer now fails any run with more than
+    1 s off-road.
 
 ## Control (`autonomy/control/`, `autonomy/autopilot.gd`)
 
-* **Steering: pure pursuit**, δ = atan(2L sin α / L_d). The look-ahead grows
-  with speed, and the result is capped by tyre grip.
-* **Speed: PID on the target speed**, with anti-windup and a jerk limit
-  (6 m/s³ for comfort, 40 m/s³ in emergencies). The commanded acceleration
-  becomes engine force or brake through the car's measured response.
+* **Steering: pure pursuit**, δ = atan(2L sin α / L_d).
+  * The look-ahead grows with speed.
+  * The result is capped by tyre grip and rate-limited for comfort (lateral
+    jerk grows with v²).
+  * When the usual target would sit inside the turning circle (far off the
+    path), it looks further along.
+* **Speed: the ACC acceleration**, jerk-limited:
+  * 2.5 m/s³ normally and 1.8 pulling away;
+  * the emergency path is the only one allowed more.
+* **Actuation** (`ego_car.gd`):
+  * The commanded acceleration becomes engine force or brake through the
+    car's measured response (`tools/calibrate_ego.gd`).
+  * The brake response is far from linear.
+  * Drag and rolling resistance are compensated.
+* **Vehicle:**
+  * 1500 kg with a realistic centre of mass;
+  * tyre friction about 1.05, which gives about 10.7 m/s² of peak lateral
+    grip on the calibration circle (it was 4.0, about 4 g, so the car could
+    never slide);
+  * visible body roll and pitch.
 
 ## Learning (`autonomy/learning/`, `tools/train_policy.py`)
 
@@ -180,11 +248,69 @@ Pedestrians are predicted with constant velocity.
   `--policy shielded` lets the rules overrule it whenever they call for an
   emergency stop.
 
+## Crashes and physics in the world
+
+* **Detection.** NPC cars drive kinematically, and two kinematic bodies
+  never collide. TrafficNetwork therefore checks every car's box against
+  its neighbours on the actor grid each tick (SAT).
+* **On impact** the cars involved become real rigid bodies:
+  * they carry their velocity, yaw rate and model mass (hatchback 1250 kg
+    up to delivery van 3500 kg);
+  * they slide to a stop on scrubbing tyres;
+  * they stay where they end up as wrecks, with hazard lights on, that
+    traffic and the ego must get round.
+* **The ego** is caught 25 cm before contact. The NPC turns dynamic first,
+  so the collision is resolved with real masses. An infinitely heavy
+  kinematic NPC once shoved the ego to 74 m/s and off the road; that was
+  the highway-merge spin.
+* **Effects** are looks only, skipped headless, and use local random
+  streams: sparks, debris, a lingering plume and camera shake.
+* **NPC traffic:**
+  * zipper merges at on-ramps (whoever reaches the join first leads);
+  * a MOBIL safety check before pulling out round an obstacle;
+  * leader search on the actor grid at 20 Hz instead of 12 physics probes
+    per car per tick.
+
+## Rendering and performance
+
+* **Simulation:**
+  * 60 Hz physics with physics interpolation, and at most 4 catch-up ticks
+    per frame;
+  * pre-sampled lane polylines;
+  * direct ray queries for the lidar;
+  * closed-form tracker maths instead of matrix allocations.
+* **Rendering:**
+  * repeated static meshes (crosswalk stripes, street lights, trees,
+    buildings, signal poles) are merged into chunked MultiMeshes at load;
+  * the signals share their meshes and materials;
+  * pedestrians stop animating off screen and fade out beyond 120 m.
+* **Graphics presets** (F2): MetalFX temporal upscaling (FSR 2 elsewhere) at
+  0.5 / 0.67 / 0.85 render scale, with SSAO, SSIL and shadow cascades per
+  preset.
+* **Look:**
+  * CC0 Poly Haven PBR materials on the asphalt (the road addon's marking
+    texture becomes a worn-paint mask), the pavements and the facades;
+  * shader-classified materials on the Kenney kits (glass, clear-coat car
+    paint in real-world colour shares, brake lamps, rubber);
+  * natural foliage.
+* **Measuring:** `--bench N [--prof] [--shot f.png] [--crash-shot f.png]`.
+
 ## Evaluation
 
-* **Pass criteria.** A run passes if it reaches the goal in time with no
-  collision, no red-light violation, at least 1 m from every pedestrian and
-  within 1.5 m of its reference path.
+* **Pass criteria.** A run passes if it reaches the goal in time with:
+  * no collision;
+  * no red-light violation;
+  * at least 1 m from every pedestrian;
+  * within 1.5 m of its reference path;
+  * no more than 1 s off the road.
+* **Comfort metrics:**
+  * longitudinal jerk;
+  * lateral acceleration and jerk;
+  * steering rate;
+  * stops, unforced stops (nothing to stop for) and stops before a lane
+    change;
+  * the slowest speed at the start of a lane change;
+  * NPC-on-NPC crashes.
 * **Safety metrics.** Minimum time-to-collision on the planned path, time
   under 1.5 s TTC, time in RSS longitudinal violation (Shalev-Shwartz et
   al. 2017, ρ = 0.5 s) and hard-brake count. All are computed from ground

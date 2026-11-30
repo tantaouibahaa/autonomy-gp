@@ -27,6 +27,30 @@ works and a highway loop.
 
 ## Results
 
+### Driving comfort, physics and performance (v2)
+
+The longitudinal controller became an ACC model, and route lane changes and
+merges are now done at speed. A supervisor adds minimal-risk stops. NPC crashes
+are real rigid bodies, and the ego has calibrated vehicle physics (see
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)). Scenario suite, 55 runs,
+before and after:
+
+| Metric | Before | After |
+|---|---|---|
+| Longitudinal jerk, RMS | 3.07 m/s³ | ~1.7 m/s³ |
+| Hard brakes (> 4 m/s²) | 90 | 34 |
+| Highway merge: time yielding or waiting | 10.2 s | 0.1 s |
+| Highway merge: run time | 52.5 s | ~48 s |
+| Frame rate, maximized Retina window (M4) | ~13 fps | ~47 fps (medium preset) |
+| Draw calls | 2659 | ~730 |
+
+**Safety cost.** On the 173 fuzz seeds re-run with the final code, the new
+stack failed 7 times and the old one 3 times. What's left: NPCs that rear-end
+the ego near merges, and a few lane deviations over 1.5 m when merging at
+speed. The off-road spin from the highway merge (a kinematic NPC launching the
+ego) can no longer happen: NPCs have real mass, and the supervisor stops a car
+that leaves its path.
+
 ### Fuzzing: failures per 1000 randomised runs
 
 The fuzzer samples every scenario's knobs (trigger distances, speeds, timings,
@@ -174,6 +198,8 @@ Open the project in Godot 4.7 and press Play (`autonomy/sim.tscn`).
 | `R` | Race mode: time trial on the highway loop |
 | `V` | Debug view: tracks, covariance ellipses, predictions, Frenet candidates |
 | `L` | Lidar beams |
+| `F2` | Graphics preset: low / medium / high (MetalFX upscaling) |
+| `F9` | Save the last 30 s as a replay (`user://replays/`) |
 | `G`, `C`, `Esc` | New destination, camera, quit |
 
 Headless, from the project folder:
@@ -189,6 +215,7 @@ godot --headless --path . -- --scenarios all --policy shielded \
       --policy-file res://autonomy/learning/policy_dagger.json                   # learned speed policy
 godot --headless --path . -- --scenarios red_light --seeds 7 --params '{"green_left": 5.6}'
 godot --headless --path . -- --race --laps 1                                     # time trial
+godot --path . --maximized -- --bench 20 --gfx medium --prof                     # FPS + CPU per tick
 ```
 
 - **Workers.** `--jobs N` runs N simulator workers in parallel, each stepping
@@ -232,8 +259,8 @@ A run passes if it reaches the goal in time with:
   line of sight rather than detecting them in pixels.
 - **The lidar is planar** (2D fans). Far or fast cars give sparse returns, so
   highway MOTA is low, even though driving on the highway is fine.
-- **NPCs are kinematic.** They react to the ego car through IDM and MOBIL but
-  never swerve.
+- **NPCs drive kinematically** (IDM/MOBIL, zipper merges) and only become
+  rigid bodies once they crash. They never swerve.
 - **The learned policy only sets speed.** Steering is still the Frenet planner
   plus pure pursuit. There is no RL fine-tuning yet: DAgger only, since a
   rule-based expert is available on every state.
