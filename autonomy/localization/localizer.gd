@@ -28,7 +28,9 @@ func _init(net: TrafficNetwork) -> void:
 
 
 ## Global map matching: {lane, offset, distance} of the nearest lane, or {}.
-func locate(pos: Vector3, heading: Vector3, max_distance := 8.0) -> Dictionary:
+## `strict`: only lanes we face along (no wrong-way fallback): used when
+## recovering after leaving the road.
+func locate(pos: Vector3, heading: Vector3, max_distance := 8.0, strict := false) -> Dictionary:
 	# nearest() may pick an opposite-direction lane; prefer one we face along.
 	var best := {}
 	var best_score := INF
@@ -40,11 +42,13 @@ func locate(pos: Vector3, heading: Vector3, max_distance := 8.0) -> Dictionary:
 		var d: float = hit[0].distance_to(pos)
 		if d > max_distance:
 			continue
+		if strict and hit[1].dot(heading) < 0.5:
+			continue
 		var score: float = d + (0.0 if hit[1].dot(heading) > 0.5 else 100.0)
 		if score < best_score:
 			best_score = score
 			best = {lane = lane, offset = off, distance = d}
-	if best.is_empty():
+	if best.is_empty() and not strict:
 		return network.nearest(pos, max_distance)
 	return best
 
@@ -93,7 +97,8 @@ func blend_at(lane_offset: float) -> Vector3:
 	if _blend == Vector3.ZERO:
 		return Vector3.ZERO
 	var t := clampf((lane_offset - _blend_from) / _blend_len, 0.0, 1.0)
-	return _blend * (1.0 - smoothstep(0.0, 1.0, t))
+	# Minimum-jerk profile: zero lateral speed and acceleration at both ends.
+	return _blend * (1.0 - t * t * t * (10.0 + t * (-15.0 + 6.0 * t)))
 
 
 func blending() -> bool:

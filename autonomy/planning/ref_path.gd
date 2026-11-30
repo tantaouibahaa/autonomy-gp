@@ -20,7 +20,10 @@ var length := 0.0
 
 
 ## Build up to `ahead` meters of path from the localizer's current state.
-static func build(loc: Localizer, planner: RoutePlanner, ahead: float, lat_accel: float, back := 4.0) -> RefPath:
+## Curve speeds use `lat_accel` on town roads and `lat_accel_fast` on roads
+## limited above FAST_LIMIT.
+static func build(loc: Localizer, planner: RoutePlanner, ahead: float, lat_accel: float, back := 4.0,
+		lat_accel_fast := -1.0) -> RefPath:
 	var p := RefPath.new()
 	var net := loc.network
 	var k := loc.idx
@@ -36,6 +39,10 @@ static func build(loc: Localizer, planner: RoutePlanner, ahead: float, lat_accel
 		# parked just beyond it.
 		var end := minf(loc.goal_offset + 15.0, len) if last else len
 		var limit := net.speed_limit(lane)
+		# The last stretch of an on-ramp is an acceleration lane: get up to
+		# the speed of the traffic we are about to join.
+		if k + 1 < loc.route.size() and loc.route[k + 1].kind == "next" and net.merges_at_end(lane):
+			limit = maxf(limit, net.speed_limit(loc.route[k + 1].lane) * 0.9)
 		if lane.has_meta("signal") and lane.get_meta("stop_offset") > o - 0.5:
 			p.events.append({kind = "signal", s = dist + lane.get_meta("stop_offset") - o, lane = lane})
 		if lane.has_meta("yield_at") and len > o:
@@ -76,7 +83,7 @@ static func build(loc: Localizer, planner: RoutePlanner, ahead: float, lat_accel
 		o = nxt.entry
 	p.length = dist
 	p._fix_dirs()
-	p._curvature_limits(lat_accel)
+	p._curvature_limits(lat_accel, lat_accel_fast if lat_accel_fast > 0.0 else lat_accel)
 	return p
 
 
@@ -119,17 +126,21 @@ func _fix_dirs() -> void:
 			dirs[i] = d.normalized()
 
 
-func _curvature_limits(lat_accel: float) -> void:
+const FAST_LIMIT := 20.0
+
+
+func _curvature_limits(lat_accel: float, lat_accel_fast: float) -> void:
 	var n := pts.size()
 	for i in n:
-		var a := dirs[maxi(i - 3, 0)]
-		var b := dirs[mini(i + 3, n - 1)]
-		var span := s[mini(i + 3, n - 1)] - s[maxi(i - 3, 0)]
+		var a := dirs[maxi(i - 4, 0)]
+		var b := dirs[mini(i + 4, n - 1)]
+		var span := s[mini(i + 4, n - 1)] - s[maxi(i - 4, 0)]
 		if span < 1.0:
 			continue
 		var kappa := a.angle_to(b) / span
 		if kappa > 0.002:
-			vmax[i] = minf(vmax[i], sqrt(lat_accel / kappa))
+			var lat := lat_accel_fast if vmax[i] > FAST_LIMIT else lat_accel
+			vmax[i] = minf(vmax[i], sqrt(lat / kappa))
 
 
 ## Index of the path point nearest to `pos` (horizontal), searching all points.

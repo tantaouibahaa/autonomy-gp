@@ -57,6 +57,16 @@ func _init(seed_value := 0) -> void:
 	_true_bias = _rng.randfn(0.0, 0.002)
 
 
+## Open up the covariance after something odometry can't see (a collision,
+## a slide), so the next GNSS fixes pull the estimate back instead of being
+## gated out as outliers.
+func inflate(pos_var := 4.0, heading_var := 0.1) -> void:
+	P[0][0] += pos_var
+	P[1][1] += pos_var
+	P[2][2] += heading_var
+	_rejected_in_a_row = 0
+
+
 ## Start at a known pose (e.g. the first fix, with heading from the map).
 func reset(pos: Vector3, fwd: Vector3) -> void:
 	var rear := pos - fwd.normalized() * antenna

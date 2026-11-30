@@ -13,6 +13,9 @@ var ego: VehicleBody3D
 var city: Node3D
 var network: TrafficNetwork
 var frames: Array = []
+## Keep only the last this many seconds (0: everything). Interactive runs
+## keep 30 s, saved with F9.
+var keep_seconds := 0.0
 var _timer := 0.0
 var _time := 0.0
 var _lane_box := Rect2()
@@ -51,6 +54,8 @@ func _physics_process(delta: float) -> void:
 	frames.append({t = snappedf(_time, 0.01), ego = [_r(p.x), _r(p.z), _r(atan2(f.z, f.x)), _r(ego.speed())],
 			est = [_r(est.x), _r(est.z)], state = ap.behaviour.state_name(), reason = ap.behaviour.reason,
 			target = _r(ap.behaviour.target_speed), npcs = npcs, peds = peds, tracks = tracks, path = path})
+	if keep_seconds > 0.0 and frames.size() > keep_seconds * HZ:
+		frames.pop_front()
 
 
 func save(path: String, info: Dictionary) -> void:

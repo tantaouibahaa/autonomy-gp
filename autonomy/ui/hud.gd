@@ -95,8 +95,19 @@ func _process(delta: float) -> void:
 				goal_s = ev.s
 		lines.append("goal %s" % ("%.0f m" % goal_s if goal_s >= 0.0 else "> %.0f m" % ap.path.length))
 	_left.text = "\n".join(lines)
-	_state.text = "%s  (%s)" % [b.state_name(), b.reason]
-	_state.modulate = Color(1, 0.35, 0.3) if b.state == Behaviour.State.EMERGENCY_BRAKE else Color(1, 1, 1)
+	var sup := ap.supervisor
+	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.4
+	var signal_txt := ""
+	if sup.hazards:
+		signal_txt = "  <!>" if blink else "     "
+	elif ap.indicator != "":
+		signal_txt = ("  <<" if ap.indicator == "left" else "  >>") if blink else "    "
+	_state.text = "%s  (%s)%s" % [b.state_name(), b.reason, signal_txt]
+	if sup.mode != Supervisor.Mode.NOMINAL:
+		_state.text = "%s: %s\n%s" % [sup.mode_name(), sup.reason, _state.text] if sup.mode != Supervisor.Mode.DEGRADED \
+				else "%s\n%s" % [sup.mode_name(), _state.text]
+	_state.modulate = Color(1, 0.35, 0.3) if b.state == Behaviour.State.EMERGENCY_BRAKE or sup.mode == Supervisor.Mode.MRM \
+			else (Color(1, 0.8, 0.3) if sup.mode != Supervisor.Mode.NOMINAL else Color(1, 1, 1))
 	if b.light.is_empty():
 		_light.text = ""
 	else:
