@@ -350,7 +350,8 @@ func _try_lane_change(kind: String, pos: Vector3, v: float, side: String, delta:
 			length = room
 		if length < maxf(v * MIN_CHANGE_TIME, 9.0):
 			continue
-		var gap := _gap_check(target, off, v, kind != "route")
+		var gap := _gap_check(target, off, v, kind != "route", _planned_accel(target, off, v),
+				minf(length / maxf(v, 1.0), LANE_CHANGE_TIME))
 		if not gap.ok:
 			if blocker.is_empty():
 				blocker = gap
@@ -384,6 +385,17 @@ func _try_lane_change(kind: String, pos: Vector3, v: float, side: String, delta:
 			_slot_accel = maxf(0.6 * (v_slot - v), -1.2)
 
 
+## Our own acceleration over the next few seconds in `target` at `off`:
+## the braking to stop at the goal if that lies just along `target`. The
+## braking for the end of the lane we are leaving doesn't count: the change
+## itself removes it.
+func _planned_accel(target: RoadLane, off: float, v: float) -> float:
+	var a := 0.0
+	if not goal.is_empty() and goal.lane == target and goal.offset > off:
+		a = minf(a, -v * v / (2.0 * maxf(goal.offset - off - 2.0, 1.0)))
+	return a
+
+
 func _is_left(target: RoadLane) -> bool:
 	for n in network.neighbours(loc.lane()):
 		if n.lane == target:
@@ -404,11 +416,14 @@ func _blend_side() -> String:
 ## Is `lane` clear enough around offset `off` to move into? Gap acceptance
 ## per tracked object near that lane (MOBIL's safety criterion): nothing
 ## alongside; the car ahead neither too close nor so slow we'd have to brake
-## hard; the car behind not made to brake harder than SAFE_DECEL. "Behind"
-## and "ahead" are measured along the lane graph (_gap_segments): a car still
-## on the junction connector that feeds the lane is behind us in it all the same.
+## hard; the car behind not made to brake harder than SAFE_DECEL, given what
+## we are about to do (`a_plan`, m/s^2: our own planned deceleration is <0)
+## over the `horizon` s the change takes. "Behind" and "ahead" are measured
+## along the lane graph (_gap_segments): a car still on the junction
+## connector that feeds the lane is behind us in it all the same.
 ## Returns {ok} or {ok: false, v: speed of the object in the way, why}.
-func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool) -> Dictionary:
+func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool, a_plan := 0.0,
+		horizon := LANE_CHANGE_TIME) -> Dictionary:
 	var segs := _gap_segments(lane, off, maxf(GAP_BACK, 4.0 * v), GAP_AHEAD)
 	var here := est_pos()
 	var reach: float = maxf(GAP_BACK, 4.0 * v) + GAP_AHEAD + 10.0
@@ -460,9 +475,28 @@ func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool) ->
 			var gap := -best_rel - half_o - 2.0
 			if gap < 3.0 + 0.5 * v_o:
 				return {ok = false, v = v_o, why = "behind too close"}
-			if v_o > v and (v_o - v) * (v_o - v) / (2.0 * maxf(gap - 3.0, 0.5)) > SAFE_DECEL:
+			if follower_decel(v, a_plan, v_o, gap - 3.0, horizon) > SAFE_DECEL:
 				return {ok = false, v = v_o, why = "behind too fast"}
 	return {ok = true}
+
+
+## Deceleration a follower at `v_f`, `gap` m behind us, needs to stay behind
+## while we drive on at `v` with acceleration `a` (only braking counts) for
+## `horizon` s: it has to be down to our speed by the time it reaches where
+## we are then. Assumes it starts braking now (it can see us), so the gap
+## thresholds above leave it time to react.
+static func follower_decel(v: float, a: float, v_f: float, gap: float, horizon: float) -> float:
+	var b := maxf(-a, 0.0)
+	var t := horizon if b < 1e-3 else minf(horizon, v / b)
+	var v_end := maxf(v - b * t, 0.0)
+	var d_lead := (v + v_end) * 0.5 * t
+	if v_f <= v_end:
+		return 0.0
+	# Closing at constant speeds over the whole horizon is the other bound
+	# (the old MOBIL test): whichever needs more.
+	var room := maxf(gap, 0.5)
+	var hold := (v_f - v) * (v_f - v) / (2.0 * room) if v_f > v else 0.0
+	return maxf(hold, (v_f * v_f - v_end * v_end) / (2.0 * maxf(room + d_lead, 0.5)))
 
 
 ## The stretch of road a lane change into `lane` at `off` must be clear on:
