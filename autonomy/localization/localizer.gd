@@ -21,6 +21,9 @@ var lane_error := 0.0
 var _blend := Vector3.ZERO
 var _blend_from := 0.0
 var _blend_len := 1.0
+## Route state from before the lane change under way ({} if none): what
+## abort_change() goes back to.
+var _undo := {}
 
 
 func _init(net: TrafficNetwork) -> void:
@@ -59,6 +62,7 @@ func set_route(steps: Array, goal_off: float, start_offset: float) -> void:
 	idx = 0
 	offset = start_offset
 	_blend = Vector3.ZERO
+	_undo = {}
 
 
 func has_route() -> bool:
@@ -87,6 +91,7 @@ func update(pos: Vector3) -> void:
 			and offset >= network.lane_length(l) - 0.3:
 		idx += 1
 		_blend = Vector3.ZERO # the lane-change blend belongs to the lane it started on
+		_undo = {}
 		l = lane()
 		offset = maxf(l.curve.get_closest_offset(l.to_local(pos)), route[idx].entry)
 	lane_error = (network.sample(l, offset)[0] + blend_at(offset) - pos).length()
@@ -105,11 +110,44 @@ func blending() -> bool:
 	return _blend != Vector3.ZERO and offset < _blend_from + _blend_len
 
 
+## How far through the blend we are, 0..1 (1 when not blending).
+func blend_progress() -> float:
+	if not blending():
+		return 1.0
+	return clampf((offset - _blend_from) / _blend_len, 0.0, 1.0)
+
+
+## A lane change under way that abort_change() can still undo: the lane it
+## started from (or null).
+func change_origin() -> RoadLane:
+	if _undo.is_empty() or not blending():
+		return null
+	return _undo.route[_undo.idx].lane
+
+
+## Give up the lane change under way: back onto the lane (and route) it
+## started from, blending over `length` meters from where the reference is now.
+func abort_change(pos: Vector3, length: float) -> void:
+	if change_origin() == null:
+		return
+	var here: Vector3 = network.sample(lane(), offset)[0] + blend_at(offset)
+	route = _undo.route
+	idx = _undo.idx
+	_undo = {}
+	var l := lane()
+	offset = l.curve.get_closest_offset(l.to_local(pos))
+	_blend = here - network.sample(l, offset)[0]
+	_blend.y = 0.0
+	_blend_from = offset
+	_blend_len = length
+
+
 ## Switch to the parallel `target` lane, merging over `length` meters.
 ## `pos` is the car's position. If `replan` is non-empty it becomes the new
 ## route (starting on `target`).
 func change_lane(target: RoadLane, pos: Vector3, length: float, replan: Array) -> void:
 	var here: Vector3 = network.sample(lane(), offset)[0] + blend_at(offset)
+	_undo = {route = route, idx = idx}
 	if replan.is_empty():
 		idx += 1 # the route's own "change" step
 	else:

@@ -75,6 +75,16 @@ const SAFE_DECEL := 2.0
 ## How far back (at least) and ahead along the lane graph the gap check looks, m.
 const GAP_BACK := 60.0
 const GAP_AHEAD := 40.0
+## A change under way is abandoned when the car behind in the new lane would
+## have to brake ABORT_FACTOR x SAFE_DECEL, while we are no further than
+## ABORT_BEFORE of the way over (it may not have seen us yet; past that we
+## are in its lane and finishing is the safer move).
+const ABORT_FACTOR := 1.5
+const ABORT_BEFORE := 0.4
+## ...for this long in a row, judged on tracks at least ABORT_TRACK_AGE s old
+## (a fresh track's velocity is still settling: one-frame ghosts "drive" at 30 m/s).
+const ABORT_PERSIST := 0.3
+const ABORT_TRACK_AGE := 0.5
 var _off_route_time := 0.0
 var _lane_change_cooldown := 0.0
 var _stuck_time := 0.0
@@ -82,6 +92,9 @@ var _stuck_time := 0.0
 var _slot_accel := INF
 var _blocked_change := 0.0
 var _collided := false
+## Lane changes given up half way (see _check_change_under_way).
+var aborted_changes := 0
+var _abort_time := 0.0
 
 
 func _ready() -> void:
@@ -243,7 +256,10 @@ func step(delta: float) -> void:
 	_slot_accel = INF
 	indicator = ""
 	if loc.blending():
+		_check_change_under_way(pos, v, delta)
 		indicator = _blend_side()
+	else:
+		_abort_time = 0.0
 	if request != "" and _lane_change_cooldown <= 0.0 and supervisor.mode != Supervisor.Mode.MRM:
 		_try_lane_change(request, pos, v, side, delta)
 	else:
@@ -386,14 +402,47 @@ func _try_lane_change(kind: String, pos: Vector3, v: float, side: String, delta:
 
 
 ## Our own acceleration over the next few seconds in `target` at `off`:
-## the braking to stop at the goal if that lies just along `target`. The
-## braking for the end of the lane we are leaving doesn't count: the change
-## itself removes it.
-func _planned_accel(target: RoadLane, off: float, v: float) -> float:
-	var a := 0.0
+## the braking to stop at the goal if that lies just along `target`, and with
+## `now` what the speed planner asks for this frame. (Before the change,
+## that is braking for the end of the lane we are leaving, which the change
+## itself removes: it doesn't count then.)
+func _planned_accel(target: RoadLane, off: float, v: float, now := false) -> float:
+	var a := minf(behaviour.accel_cmd, 0.0) if now else 0.0
 	if not goal.is_empty() and goal.lane == target and goal.offset > off:
 		a = minf(a, -v * v / (2.0 * maxf(goal.offset - off - 2.0, 1.0)))
 	return a
+
+
+## A lane change under way that has turned unsafe while we are still mostly
+## in our own lane (the car behind in the new lane closing fast, or something
+## now alongside there, often because we have to brake for what is ahead):
+## go back, if our own lane is clear beside us, and try again later.
+func _check_change_under_way(pos: Vector3, v: float, delta: float) -> void:
+	var origin := loc.change_origin()
+	if origin == null or loc.blend_progress() > ABORT_BEFORE or v < 2.0:
+		_abort_time = 0.0
+		return
+	var lane := loc.lane()
+	var a := _planned_accel(lane, loc.offset, v, true)
+	var rear := _gap_check(lane, loc.offset, v, false, a, LANE_CHANGE_TIME * 0.5, "rear")
+	if rear.ok:
+		_abort_time = 0.0
+		return
+	_abort_time += delta
+	if _abort_time < ABORT_PERSIST:
+		return
+	var o_off := origin.curve.get_closest_offset(origin.to_local(pos))
+	if network.lane_length(origin) - o_off < maxf(v * 2.5, 12.0) + 6.0:
+		return # no room left to go back
+	if not _gap_check(origin, o_off, v, false, a, LANE_CHANGE_TIME, "alongside").ok:
+		return
+	loc.abort_change(pos, maxf(v * 2.5, 8.0))
+	_abort_time = 0.0
+	aborted_changes += 1
+	_lane_change_cooldown = 3.0
+	route_changed.emit()
+	if Session.trace:
+		print("   lane change aborted (%s, v_o %.1f, v %.1f, a %.1f)" % [rear.get("why", "?"), rear.get("v", -1.0), v, a])
 
 
 func _is_left(target: RoadLane) -> bool:
@@ -421,15 +470,27 @@ func _blend_side() -> String:
 ## over the `horizon` s the change takes. "Behind" and "ahead" are measured
 ## along the lane graph (_gap_segments): a car still on the junction
 ## connector that feeds the lane is behind us in it all the same.
-## Returns {ok} or {ok: false, v: speed of the object in the way, why}.
+## `check`: "all"; "rear" (alongside and behind only: is a change under way
+## still safe?); "alongside". Returns {ok} or {ok: false, v: speed of the
+## object in the way, why}.
 func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool, a_plan := 0.0,
-		horizon := LANE_CHANGE_TIME) -> Dictionary:
+		horizon := LANE_CHANGE_TIME, check := "all") -> Dictionary:
+	var rear_gap := 3.0
+	var rear_gap_t := 0.5
+	var rear_decel := SAFE_DECEL
+	if check == "rear":
+		# Already moving over: only bail out when it has clearly gone wrong.
+		rear_gap = 2.0
+		rear_gap_t = 0.3
+		rear_decel = SAFE_DECEL * ABORT_FACTOR
 	var segs := _gap_segments(lane, off, maxf(GAP_BACK, 4.0 * v), GAP_AHEAD)
 	var here := est_pos()
 	var reach: float = maxf(GAP_BACK, 4.0 * v) + GAP_AHEAD + 10.0
 	for id in perception.objects:
 		var o: Dictionary = perception.objects[id]
 		if o.cls == "building" or o.pos.distance_to(here) > reach:
+			continue
+		if check == "rear" and o.get("age", 0.0) < ABORT_TRACK_AGE:
 			continue
 		var speed: float = o.vel.length()
 		# Where is it along that lane (or the lanes before and after it), and is it in it?
@@ -464,7 +525,11 @@ func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool, a_
 		var half_o: float = maxf(o.get("length", 4.0), 1.0) / 2.0 if o.cls == "vehicle" else 0.5
 		if absf(best_rel) <= half_o + 2.0 + 1.5:
 			return {ok = false, v = v_o, why = "alongside"}
+		if check == "alongside":
+			continue
 		if best_rel > 0.0:
+			if check == "rear":
+				continue
 			var gap := best_rel - half_o - 2.0
 			var need := 4.0 + 0.6 * v + (35.0 if need_clear_ahead else 0.0)
 			if gap < need:
@@ -473,9 +538,9 @@ func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool, a_
 				return {ok = false, v = v_o, why = "ahead too slow"}
 		else:
 			var gap := -best_rel - half_o - 2.0
-			if gap < 3.0 + 0.5 * v_o:
+			if gap < rear_gap + rear_gap_t * v_o:
 				return {ok = false, v = v_o, why = "behind too close"}
-			if follower_decel(v, a_plan, v_o, gap - 3.0, horizon) > SAFE_DECEL:
+			if follower_decel(v, a_plan, v_o, gap - 3.0, horizon) > rear_decel:
 				return {ok = false, v = v_o, why = "behind too fast"}
 	return {ok = true}
 
