@@ -72,6 +72,9 @@ const LANE_CHANGE_TIME := 4.5
 const MIN_CHANGE_TIME := 2.8
 ## The most a car we cut in front of may have to brake, m/s^2.
 const SAFE_DECEL := 2.0
+## How far back (at least) and ahead along the lane graph the gap check looks, m.
+const GAP_BACK := 60.0
+const GAP_AHEAD := 40.0
 var _off_route_time := 0.0
 var _lane_change_cooldown := 0.0
 var _stuck_time := 0.0
@@ -369,6 +372,8 @@ func _try_lane_change(kind: String, pos: Vector3, v: float, side: String, delta:
 	# that is in the way (ease off; never brake hard for it). Parked and
 	# broken-down cars are passed, not queued behind.
 	_blocked_change += delta
+	if Session.trace and not blocker.is_empty() and fmod(_blocked_change, 1.0) < delta:
+		print("   no gap for lane change (%s): %s, v_o %.1f, v %.1f" % [kind, blocker.get("why", "?"), blocker.get("v", -1.0), v])
 	if kind == "route" and not candidates.is_empty():
 		indicator = "left" if _is_left(candidates[0]) else "right"
 	if not blocker.is_empty() and blocker.has("v") and _blocked_change > 1.0 and blocker.v < v + 1.0 \
@@ -399,44 +404,104 @@ func _blend_side() -> String:
 ## Is `lane` clear enough around offset `off` to move into? Gap acceptance
 ## per tracked object near that lane (MOBIL's safety criterion): nothing
 ## alongside; the car ahead neither too close nor so slow we'd have to brake
-## hard; the car behind not made to brake harder than SAFE_DECEL. Returns
-## {ok} or {ok: false, v: speed of the object in the way}.
+## hard; the car behind not made to brake harder than SAFE_DECEL. "Behind"
+## and "ahead" are measured along the lane graph (_gap_segments): a car still
+## on the junction connector that feeds the lane is behind us in it all the same.
+## Returns {ok} or {ok: false, v: speed of the object in the way, why}.
 func _gap_check(lane: RoadLane, off: float, v: float, need_clear_ahead: bool) -> Dictionary:
-	var len := network.lane_length(lane)
-	var lane_dir: Vector3 = network.sample(lane, off)[1]
+	var segs := _gap_segments(lane, off, maxf(GAP_BACK, 4.0 * v), GAP_AHEAD)
+	var here := est_pos()
+	var reach: float = maxf(GAP_BACK, 4.0 * v) + GAP_AHEAD + 10.0
 	for id in perception.objects:
 		var o: Dictionary = perception.objects[id]
-		if o.cls == "building":
+		if o.cls == "building" or o.pos.distance_to(here) > reach:
 			continue
-		# Where is it along that lane, and is it in it?
+		var speed: float = o.vel.length()
+		# Where is it along that lane (or the lanes before and after it), and is it in it?
 		var best_rel := INF
 		var inside := false
-		for p in o.points:
-			var po := lane.curve.get_closest_offset(lane.to_local(p))
-			var q := network.point_at(lane, po)
-			if Vector2(q.x - p.x, q.z - p.z).length() > 1.9 or po <= 0.0 or po >= len:
+		var v_o := 0.0
+		for seg in segs:
+			var l: RoadLane = seg.lane
+			var len := network.lane_length(l)
+			# Cheap reject on the centre first.
+			var co := l.curve.get_closest_offset(l.to_local(o.pos))
+			var cq := network.point_at(l, co)
+			if Vector2(cq.x - o.pos.x, cq.z - o.pos.z).length() > 4.5:
 				continue
-			inside = true
-			var rel := po - off
-			if absf(rel) < absf(best_rel):
-				best_rel = rel
+			var dir: Vector3 = network.sample(l, clampf(co, 0.0, len))[1]
+			# On the lanes around ours, only traffic going that way: a car
+			# crossing the junction is near the connector, not on it.
+			if l != lane and o.cls == "vehicle" and speed > 1.0 and o.vel.dot(dir) < 0.5 * speed:
+				continue
+			for p in o.points:
+				var po := l.curve.get_closest_offset(l.to_local(p))
+				var q := network.point_at(l, po)
+				if Vector2(q.x - p.x, q.z - p.z).length() > 1.9 or po <= 0.0 or po >= len:
+					continue
+				inside = true
+				var rel: float = seg.base + po - off
+				if absf(rel) < absf(best_rel):
+					best_rel = rel
+					v_o = maxf(o.vel.dot(dir), 0.0) if o.cls == "vehicle" else 0.0
 		if not inside:
 			continue
-		var v_o := maxf(o.vel.dot(lane_dir), 0.0) if o.cls == "vehicle" else 0.0
 		var half_o: float = maxf(o.get("length", 4.0), 1.0) / 2.0 if o.cls == "vehicle" else 0.5
 		if absf(best_rel) <= half_o + 2.0 + 1.5:
-			return {ok = false, v = v_o} # alongside
+			return {ok = false, v = v_o, why = "alongside"}
 		if best_rel > 0.0:
 			var gap := best_rel - half_o - 2.0
 			var need := 4.0 + 0.6 * v + (35.0 if need_clear_ahead else 0.0)
 			if gap < need:
-				return {ok = false, v = v_o}
+				return {ok = false, v = v_o, why = "ahead too close"}
 			if v > v_o and (v - v_o) * (v - v_o) / (2.0 * maxf(gap - 3.0, 0.5)) > SAFE_DECEL:
-				return {ok = false, v = v_o}
+				return {ok = false, v = v_o, why = "ahead too slow"}
 		else:
 			var gap := -best_rel - half_o - 2.0
 			if gap < 3.0 + 0.5 * v_o:
-				return {ok = false, v = v_o}
+				return {ok = false, v = v_o, why = "behind too close"}
 			if v_o > v and (v_o - v) * (v_o - v) / (2.0 * maxf(gap - 3.0, 0.5)) > SAFE_DECEL:
-				return {ok = false, v = v_o}
+				return {ok = false, v = v_o, why = "behind too fast"}
 	return {ok = true}
+
+
+## The stretch of road a lane change into `lane` at `off` must be clear on:
+## the lane itself, the lanes feeding it (junction connectors, the road
+## before, an on-ramp) up to `back` m behind us, and the lanes it runs on into
+## (straight on) up to `ahead` m ahead. [{lane, base}]: a point `po` m along
+## `lane` is base + po - off m ahead of us (negative: behind).
+func _gap_segments(lane: RoadLane, off: float, back: float, ahead: float) -> Array:
+	var out := [{lane = lane, base = 0.0}]
+	var seen := {lane: true}
+	var frontier := [out[0]]
+	while not frontier.is_empty():
+		var f: Dictionary = frontier.pop_back()
+		for pl: RoadLane in planner.predecessors(f.lane):
+			if pl in seen:
+				continue
+			var entry := 0.0
+			for sc in network.successors(pl):
+				if sc.lane == f.lane:
+					entry = sc.offset
+			var seg := {lane = pl, base = f.base + entry - network.lane_length(pl)}
+			if seg.base + network.lane_length(pl) - off < -back:
+				continue # ends before the stretch we care about
+			seen[pl] = true
+			out.append(seg)
+			if seg.base - off > -back:
+				frontier.append(seg)
+	frontier = [out[0]]
+	while not frontier.is_empty():
+		var f: Dictionary = frontier.pop_back()
+		for sc in network.successors(f.lane):
+			var nl: RoadLane = sc.lane
+			if nl in seen or nl.get_meta("turn", "straight") != "straight":
+				continue
+			var seg := {lane = nl, base = f.base + network.lane_length(f.lane) - sc.offset}
+			if seg.base + sc.offset - off > ahead:
+				continue
+			seen[nl] = true
+			out.append(seg)
+			if seg.base + network.lane_length(nl) - off < ahead:
+				frontier.append(seg)
+	return out
